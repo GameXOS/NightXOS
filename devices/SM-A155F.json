@@ -1,0 +1,23 @@
+{
+  "schema": 1,
+  "model": "SM-A155F",
+  "retail_model": "SM-A155F/DS",
+  "name": "Samsung Galaxy A15 LTE Dual SIM",
+  "soc": "MediaTek Helio G99",
+  "architecture": "arm64",
+  "status": "Experimental",
+  "launcher": {
+    "status": "untested"
+  },
+  "pixel18": {
+    "boot_verified": false
+  },
+  "kernel": {
+    "verified": false
+  },
+  "runtime": {
+    "verified": false
+  },
+  "system_installation_allowed": false,
+  "notes": "Inventory profile only. Exact model detection and device-specific runtime validation required. Do not reuse A37 kernel or image compatibility assumptions."
+}
