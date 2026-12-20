@@ -1,0 +1,16 @@
+name: Night Boot Animation
+on: [push, workflow_dispatch]
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Generate and validate original animation
+        run: |
+          python3 tools/build_bootanimation.py out/bootanimation.zip
+          sha256sum out/bootanimation.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-bootanimation
+          path: out/bootanimation.zip
+          if-no-files-found: error
