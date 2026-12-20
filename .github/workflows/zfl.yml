@@ -1,0 +1,63 @@
+name: Night Launcher ZFL 0.3
+on:
+  push:
+    paths:
+      - '.github/workflows/zfl.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          repository: nihmadev/ZFL-Launcher
+          ref: 281c23c1f25b8da4b2f8625956baed5cd0db4e74
+          persist-credentials: false
+      - name: Apply Night branding
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for file, old, new in [
+              ('app/build.gradle.kts', 'applicationId = "com.zfl.launcher"', 'applicationId = "org.nightx.zfl"'),
+              ('app/src/main/res/values/strings.xml', '>ZFL Launcher</string>', '>Night Launcher</string>')]:
+              p=Path(file)
+              s=p.read_text()
+              assert old in s, file
+              p.write_text(s.replace(old,new,1))
+          Path('NIGHTXOS-NOTICE.md').write_text('Night Launcher adaptation of ZFL Launcher 0.3.0 by nihmadev. GPL-3.0-or-later. Original LICENSE and README retained. Changes: application ID and display name. Upstream commit 281c23c1f25b8da4b2f8625956baed5cd0db4e74.\\n')
+          PY
+          rm -f .github/workflows/release.yml
+          git archive --format=tar HEAD >/dev/null
+          zip -qr /tmp/NightLauncher-ZFL-source.zip . -x '.git/*' '.git'
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Build and test
+        run: |
+          chmod +x gradlew
+          ./gradlew :app:assembleDebug :app:testDebugUnitTest :app:lintDebug --stacktrace
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightLauncher-ZFL-debug
+          path: app/build/outputs/apk/debug/*.apk
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightLauncher-ZFL-source
+          path: /tmp/NightLauncher-ZFL-source.zip
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ZFL-test-reports
+          path: |
+            app/build/reports/
+            app/build/test-results/
