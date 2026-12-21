@@ -117,6 +117,7 @@ final class NightSettings {
         body.addView(home.label(home.t("Reported device: ", "Bildirilen cihaz: ") + android.os.Build.MODEL, 14));
         body.addView(home.label("Android " + android.os.Build.VERSION.RELEASE + " / API " + android.os.Build.VERSION.SDK_INT, 14));
         body.addView(home.label(home.t("Device identity is not a compatibility test.", "Cihaz kimliği uyumluluk testi değildir."), 13));
+        row(home, body, home.t("Device compatibility report", "Cihaz uyumluluk raporu"), () -> NightDevice.show(home));
         row(home, body, home.t("Close", "Kapat"), dialog::dismiss);
         ScrollView scroll = new ScrollView(home);
         scroll.addView(body);
@@ -139,5 +140,33 @@ final class NightSettings {
         p.topMargin = home.dp(8);
         body.addView(button, p);
         button.setOnClickListener(v -> action.run());
+    }
+}
+
+/** Local diagnostic only: reported identity is not proof of system compatibility. */
+final class NightDevice {
+    private NightDevice() {}
+    static void show(Home home) {
+        String model = android.os.Build.MODEL;
+        String maker = android.os.Build.MANUFACTURER;
+        boolean target = "samsung".equalsIgnoreCase(maker)
+            && ("SM-A376B".equalsIgnoreCase(model) || "SM-A376B/DS".equalsIgnoreCase(model));
+        boolean arm64 = java.util.Arrays.asList(android.os.Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
+        String status = target
+            ? home.t("Target model reported; compatibility unverified.", "Hedef model bildirildi; uyumluluk doğrulanmadı.")
+            : home.t("Target model not confirmed.", "Hedef model doğrulanmadı.");
+        String report = status + "\n\n"
+            + "Manufacturer: " + maker + "\nModel: " + model
+            + "\nDevice: " + android.os.Build.DEVICE
+            + "\nHardware: " + android.os.Build.HARDWARE
+            + "\nAndroid: " + android.os.Build.VERSION.RELEASE
+            + "\nAPI: " + android.os.Build.VERSION.SDK_INT
+            + "\nARM64: " + arm64
+            + "\nABI: " + java.util.Arrays.toString(android.os.Build.SUPPORTED_ABIS)
+            + "\n\n" + home.t("No root, network, or device writes. Pixel base, kernel, runtime and dual-SIM support are not verified.",
+                "Root, ağ veya cihaz yazma işlemi yok. Pixel tabanı, kernel, runtime ve çift SIM desteği doğrulanmadı.");
+        new android.app.AlertDialog.Builder(home)
+            .setTitle(home.t("Device compatibility", "Cihaz uyumluluğu"))
+            .setMessage(report).setPositiveButton(android.R.string.ok, null).show();
     }
 }
