@@ -1,0 +1,20 @@
+{
+  "primary": {
+    "package": "org.nightx.zfl",
+    "version": "0.3.0",
+    "apk_sha256": "287d95f461d496c2c46f2791d55e6bb71831e6aa4c972b3d4119a03fd994cf4f",
+    "home_activity": "com.zfl.launcher.MainActivity",
+    "min_sdk": 31,
+    "source_status": "uploaded debug APK; provenance and runtime not independently verified"
+  },
+  "legacy": {
+    "package": "org.nightx.launcher",
+    "role": "legacy optional"
+  },
+  "integration": {
+    "night_cc": "planned",
+    "night_ui": "planned",
+    "default_home": "user selection through Android settings",
+    "system_image_integration_verified": false
+  }
+}
