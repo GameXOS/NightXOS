@@ -112,6 +112,7 @@ final class NightSettings {
                 Toast.makeText(home, home.t("Settings unavailable", "Ayarlar kullanılamıyor"), Toast.LENGTH_SHORT).show();
             }
         });
+        row(home, body, home.t("Check launcher updates", "Başlatıcı güncellemelerini kontrol et"), () -> NightUpdates.check(home));
         body.addView(home.label("NightXOS 0.1 • Experimental", 16));
         body.addView(home.label(home.t("Reported device: ", "Bildirilen cihaz: ") + android.os.Build.MODEL, 14));
         body.addView(home.label("Android " + android.os.Build.VERSION.RELEASE + " / API " + android.os.Build.VERSION.SDK_INT, 14));
