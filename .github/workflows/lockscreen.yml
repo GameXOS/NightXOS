@@ -1,0 +1,35 @@
+name: Night Lockscreen APK
+on:
+  push:
+    paths:
+      - 'lockscreen/**'
+      - '.github/workflows/lockscreen.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle -p lockscreen :app:assembleDebug :app:lintDebug
+      - name: Verify APK
+        run: |
+          set -euo pipefail
+          apk=lockscreen/app/build/outputs/apk/debug/app-debug.apk
+          tools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          "$tools/apksigner" verify "$apk"
+          "$tools/aapt" dump badging "$apk" | grep -F "package: name='org.nightx.lockscreen'"
+          sha256sum "$apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightLockscreen-debug
+          path: lockscreen/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
