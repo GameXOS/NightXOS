@@ -11,14 +11,14 @@ import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
 
-/** Explicit, read-only release metadata check. Never downloads or installs an APK. */
+/** Explicit, read-only release metadata check. Streams release bytes for integrity checking; never installs or saves an APK. */
 final class NightUpdates {
     private static final String API = "https://api.github.com/repos/GameXOS/NightXOS/releases?per_page=30";
     private static final String PAGE = "https://github.com/GameXOS/NightXOS/releases";
     static void check(Home home) {
         new AlertDialog.Builder(home).setTitle("NightXOS Updates")
-            .setMessage(home.t("Check public launcher releases on GitHub? No installation or device data upload.",
-                "GitHub üzerindeki başlatıcı sürümleri kontrol edilsin mi? Kurulum veya cihaz verisi yükleme yapılmaz."))
+            .setMessage(home.t("Check public launcher releases on GitHub? New APK bytes may be downloaded for verification only. No installation or device data upload.",
+                "GitHub üzerindeki başlatıcı sürümleri kontrol edilsin mi? Yeni APK yalnız doğrulama için indirilebilir. Kurulum veya cihaz verisi yükleme yapılmaz."))
             .setNegativeButton(android.R.string.cancel, null)
             .setPositiveButton(home.t("Check", "Kontrol et"), (d,w) -> {
                 new Thread(() -> {
@@ -28,8 +28,8 @@ final class NightUpdates {
                         int best = find(installed);
                         result = best > installed
                             ? home.t("New launcher release metadata found: ", "Yeni başlatıcı sürüm bilgisi bulundu: ") + best
-                              + home.t("\nAPK bytes and signing certificate are not verified. No system OTA is installed.",
-                                "\nAPK içeriği ve imza sertifikası doğrulanmadı. Sistem OTA kurulmaz.")
+                              + home.t("\nAPK SHA-256 verified against release metadata; signing certificate is not verified. No system OTA is installed.",
+                                "\nAPK SHA-256 özeti sürüm bilgisine göre doğrulandı; imza sertifikası doğrulanmadı. Sistem OTA kurulmaz.")
                             : home.t("No newer matching release in the latest 30 entries.", "Son 30 kayıtta uygun yeni sürüm bulunamadı.");
                     } catch (Exception e) {
                         result = home.t("Update check failed. Try again later.", "Güncelleme kontrolü başarısız. Daha sonra tekrar deneyin.");
@@ -66,6 +66,7 @@ final class NightUpdates {
             }
             JSONArray releases = new JSONArray(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
             int best = installed;
+            JSONObject selected = null;
             for (int i=0; i<releases.length(); i++) {
                 JSONObject r = releases.getJSONObject(i);
                 if (r.optBoolean("draft", true) || r.optBoolean("prerelease", true)) continue;
@@ -76,10 +77,60 @@ final class NightUpdates {
                 for (int j=0; j<assets.length(); j++) {
                     JSONObject a = assets.getJSONObject(j);
                     if ("NightLauncher.apk".equals(a.optString("name")) && a.optLong("size") > 0
-                        && UpdatePolicy.validDigest(a.optString("digest"))) best = v;
+                        && a.optLong("size") <= 67108864L
+                        && a.optLong("id") > 0 && UpdatePolicy.validDigest(a.optString("digest"))) {
+                        best = v; selected = a;
+                    }
                 }
             }
+            if (selected != null) verifyAsset(selected);
             return best;
         } finally { c.disconnect(); }
+    }
+    private static void verifyAsset(JSONObject asset) throws Exception {
+        long size = asset.getLong("size");
+        URL url = new URL("https://api.github.com/repos/GameXOS/NightXOS/releases/assets/" + asset.getLong("id"));
+        long deadline = android.os.SystemClock.elapsedRealtime() + 120000;
+        for (int hop = 0; hop < 4; hop++) {
+            String host = url.getHost();
+            if (!"https".equals(url.getProtocol()) || url.getUserInfo() != null
+                || (url.getPort() != -1 && url.getPort() != 443)
+                || !("api.github.com".equals(host) || "release-assets.githubusercontent.com".equals(host)
+                    || "objects.githubusercontent.com".equals(host)))
+                throw new java.io.IOException("Untrusted asset URL");
+            HttpsURLConnection c = (HttpsURLConnection) url.openConnection();
+            c.setInstanceFollowRedirects(false);
+            c.setConnectTimeout(10000);
+            c.setReadTimeout(10000);
+            c.setRequestProperty("Accept", "application/octet-stream");
+            c.setRequestProperty("User-Agent", "NightLauncher");
+            try {
+                int status = c.getResponseCode();
+                if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308) {
+                    String location = c.getHeaderField("Location");
+                    if (location == null) throw new java.io.IOException("Missing redirect");
+                    url = new URL(url, location);
+                    continue;
+                }
+                if (status != 200) throw new java.io.IOException("Asset HTTP");
+                final long[] count = {0};
+                try (InputStream raw = c.getInputStream();
+                     InputStream bounded = new java.io.FilterInputStream(raw) {
+                         @Override public int read(byte[] b, int off, int len) throws java.io.IOException {
+                             if (android.os.SystemClock.elapsedRealtime() > deadline)
+                                 throw new java.io.IOException("Asset timeout");
+                             int n = super.read(b, off, len);
+                             if (n > 0 && (count[0] += n) > size)
+                                 throw new java.io.IOException("Asset exceeds declared size");
+                             return n;
+                         }
+                     }) {
+                    if (!UpdatePolicy.verifyDigest(bounded, asset.getString("digest")) || count[0] != size)
+                        throw new java.io.IOException("Asset integrity mismatch");
+                }
+                return;
+            } finally { c.disconnect(); }
+        }
+        throw new java.io.IOException("Too many asset redirects");
     }
 }
