@@ -19,5 +19,14 @@
     "verified": false
   },
   "system_installation_allowed": false,
-  "notes": "Inventory profile only. Exact model detection and device-specific runtime validation required. Do not reuse A37 kernel or image compatibility assumptions."
+  "notes": "Read-only identity detection implemented in Night Settings. Device-specific runtime validation and physical launcher tests remain required. Do not reuse A37 kernel or image compatibility assumptions.",
+  "identity_detection": {
+    "manufacturer": "samsung",
+    "models": [
+      "SM-A155F",
+      "SM-A155F/DS"
+    ],
+    "mode": "read-only",
+    "system_compatibility_verified": false
+  }
 }
