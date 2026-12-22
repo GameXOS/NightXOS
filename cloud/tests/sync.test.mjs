@@ -1,0 +1,4 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {publishSync,canAutoSync} from '../web/sync.mjs';
+test('stale revision is rejected',async()=>{const filters=[];const q={update:()=>q,eq:(k,v)=>{filters.push([k,v]);return q},select:()=>q,maybeSingle:async()=>({data:null,error:null})};await assert.rejects(publishSync({from:()=>q},'owner',2,{}),/Conflict/);assert.deepEqual(filters,[['owner_id','owner'],['revision',2]])});
+test('new revision returned',async()=>{const q={insert:()=>q,select:()=>q,single:async()=>({data:{revision:1}})};assert.equal(await publishSync({from:()=>q},'owner',0,{}),1)});
+test('automatic sync requires consent and visible tab',()=>{assert.equal(canAutoSync(false,true,false),false);assert.equal(canAutoSync(true,false,false),false);assert.equal(canAutoSync(true,true,true),false);assert.equal(canAutoSync(true,true,false),true)});
