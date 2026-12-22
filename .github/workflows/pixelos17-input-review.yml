@@ -24,4 +24,20 @@ jobs:
           with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
               report.write("Header format hint: " + result["format_hint"] + "; decompressed bytes: " + str(result["size"]) + "\n")
           PY
+          raw="$RUNNER_TEMP/pixelos17.raw"
+          trap 'rm -f "$image" "$raw"' EXIT
+          gzip -dc "$image" > "$raw"
+          chmod a-w "$raw"
+          {
+            echo 'Filesystem identification:'
+            blkid -p -o export "$raw"
+            echo 'Filesystem geometry:'
+            dumpe2fs -h "$raw"
+            echo 'Root and candidate system directories:'
+            for dir in / /system /system/app /system/media /app /media /product /system/product; do
+              echo "Inspecting $dir"
+              debugfs -R "stat $dir" "$raw" 2>&1
+            done
+          } | tee "$RUNNER_TEMP/pixelos17-layout.txt"
+          cat "$RUNNER_TEMP/pixelos17-layout.txt" >> "$GITHUB_STEP_SUMMARY"
           echo 'Original input integrity verified; reuse rights and boot remain unverified.' >> "$GITHUB_STEP_SUMMARY"
