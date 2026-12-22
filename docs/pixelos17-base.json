@@ -10,7 +10,10 @@
   "compatibility": {
     "A37": "user-reported boot, exact image digest unverified",
     "other_devices": "community reports relayed by user, not independently verified",
-    "A56": "upstream listed, untested"
+    "A56": "Community-reported boot for SM-A566B and SM-A566B/DS; not independently verified",
+    "SM-A155F": "Community-reported boot relayed by user; exact image digest and independent test unverified",
+    "SM-A566B": "Community-reported boot relayed by user; exact image digest and independent test unverified",
+    "SM-A566B/DS": "Community-reported boot relayed by user; exact image digest and independent test unverified"
   },
   "integration_status": "blocked pending authorized inputs",
   "installation_allowed": false
