@@ -1,0 +1,6 @@
+const sections=[...document.querySelectorAll('section')];let current=0;
+function show(i){current=Math.max(0,Math.min(i,sections.length-1));sections.forEach((s,n)=>s.hidden=n!==current);document.getElementById('step').textContent=(current+1)+' / '+sections.length+' — '+sections[current].querySelector('h2').textContent;document.getElementById('previous').disabled=current===0;document.getElementById('next').disabled=current===sections.length-1;}
+document.getElementById('previous').onclick=()=>show(current-1);
+document.getElementById('next').onclick=()=>show(current+1);
+document.getElementById('nextAccount').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent.startsWith('NightX Drive')));
+show(0);
