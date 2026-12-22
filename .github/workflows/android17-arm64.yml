@@ -52,10 +52,6 @@ jobs:
         with:
           name: arm64-test-apks
       - run: sha256sum -c apk-sha256.txt
-      - run: |
-          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
-          sudo udevadm control --reload-rules
-          sudo udevadm trigger --name-match=kvm
       - name: Verify Android 17 SDK availability
         id: sdk
         run: |
@@ -63,7 +59,7 @@ jobs:
           mkdir -p out/android17
           uname -m | tee out/android17/host-arch.txt
           [[ "$(uname -m)" == aarch64 ]]
-          [[ -c /dev/kvm ]]
+
           sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [[ ! -x "$sdkmanager_bin" ]]; then
             sdkmanager_bin=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
@@ -85,6 +81,15 @@ jobs:
           echo "api=$selected" >> "$GITHUB_OUTPUT"
           echo "Selected Android 17 SDK image: $selected" >> "$GITHUB_STEP_SUMMARY"
           "$sdkmanager_bin" --channel=3 emulator platform-tools "system-images;android-$selected;google_apis;arm64-v8a"
+      - name: Verify ARM64 virtualization support
+        run: |
+          set -euo pipefail
+          if [[ ! -c /dev/kvm ]]; then
+            echo "::error::ARM64 runner has no KVM device; native accelerated emulator test blocked."
+            exit 1
+          fi
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check | tee out/android17/acceleration.txt
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: ${{ steps.sdk.outputs.api }}
