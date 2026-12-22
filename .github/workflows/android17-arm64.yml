@@ -1,12 +1,5 @@
 name: Android 17 ARM64 Compatibility
 on:
-  push:
-    paths:
-      - '.github/workflows/android17-arm64.yml'
-      - 'tools/android17_emulator_probe.sh'
-      - 'tools/emulator_apps.sh'
-      - 'app/**'
-      - 'nightui/**'
   workflow_dispatch:
 permissions:
   contents: read
@@ -37,7 +30,7 @@ jobs:
           if-no-files-found: error
   platform-and-apps:
     needs: build-apks
-    runs-on: ubuntu-24.04-arm
+    runs-on: [self-hosted, macOS, ARM64, nightxos-emulator]
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
@@ -58,11 +51,11 @@ jobs:
           set -euo pipefail
           mkdir -p out/android17
           uname -m | tee out/android17/host-arch.txt
-          [[ "$(uname -m)" == aarch64 ]]
+          [[ "$(uname -m)" == arm64 ]]
 
           sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
           if [[ ! -x "$sdkmanager_bin" ]]; then
-            sdkmanager_bin=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+            sdkmanager_bin=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort | tail -1)
           fi
           [[ -x "$sdkmanager_bin" ]]
           "$sdkmanager_bin" --list --channel=3 > out/android17/sdk-packages.txt
@@ -84,11 +77,6 @@ jobs:
       - name: Verify ARM64 virtualization support
         run: |
           set -euo pipefail
-          if [[ ! -c /dev/kvm ]]; then
-            echo "::error::ARM64 runner has no KVM device; native accelerated emulator test blocked."
-            exit 1
-          fi
-          sudo chown "$(id -u):$(id -g)" /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -accel-check | tee out/android17/acceleration.txt
       - uses: reactivecircus/android-emulator-runner@v2
         with:
