@@ -9,8 +9,11 @@ jobs:
         run: |
           python3 tools/build_bootanimation.py out/bootanimation.zip
           sha256sum out/bootanimation.zip
+          python3 tools/stage_bootanimation.py out/bootanimation.zip out/bootanimation-review.zip
       - uses: actions/upload-artifact@v4
         with:
           name: NightXOS-bootanimation
-          path: out/bootanimation.zip
+          path: |
+            out/bootanimation.zip
+            out/bootanimation-review.zip
           if-no-files-found: error
