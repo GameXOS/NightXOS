@@ -6,6 +6,10 @@ public class UpdatePolicyTest {
             UpdatePolicy.version("nightlauncher-v0") != -1 ||
             UpdatePolicy.version("nightlauncher-v9999999999") != -1 ||
             UpdatePolicy.version(null) != -1 ||
+            UpdatePolicy.version("nightlauncher-v01") != -1 ||
+            UpdatePolicy.version("nightlauncher-v2147483648") != -1 ||
+            UpdatePolicy.version("nightlauncher-v2147483647") != Integer.MAX_VALUE ||
+            UpdatePolicy.version("nightlauncher-v10-extra") != -1 ||
             !UpdatePolicy.validDigest("sha256:" + "a".repeat(64)) ||
             UpdatePolicy.validDigest("sha256:abc") ||
             UpdatePolicy.validDigest(null)) throw new AssertionError("Update policy");
