@@ -30,7 +30,7 @@ public class MainActivity extends Activity {
  body.addView(text("Appearance",20));
  for(int i=0;i<backgrounds.length;i++){final int choice=i;button(new String[]{"Midnight Violet","Ocean Glass","Rose Night","AMOLED Black"}[i],()->{theme=choice;getPreferences(Context.MODE_PRIVATE).edit().putInt("theme",theme).apply();render();});}
  TextView sample=text("Night Design • Aa",28);sample.setTextColor(accents[theme]);sample.setBackground(shape(0xff34314d));body.addView(sample);
- button("Android wallpaper settings",()->open(Settings.ACTION_WALLPAPER_SETTINGS));
+ button("Android wallpaper settings",()->open(Intent.ACTION_SET_WALLPAPER));
  button("Android display settings",()->open(Settings.ACTION_DISPLAY_SETTINGS));
  button("Accessibility settings",()->open(Settings.ACTION_ACCESSIBILITY_SETTINGS));
  
