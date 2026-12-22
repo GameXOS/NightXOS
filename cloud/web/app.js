@@ -1,3 +1,4 @@
+import {confirmSession} from './confirmation.mjs';
 import {cloudConfig,validateConfig} from './config.mjs';
 import {encryptBackup,decryptBackup,requireAal2} from './security.mjs';
 import {deviceLabel,devicePlatform,touchDevice} from './devices.mjs';
@@ -24,7 +25,24 @@ bind('connect',()=>connectProject($('url').value.trim(),$('key').value.trim()));
 if(cloudConfig.url&&cloudConfig.publishableKey){try{connectProject(cloudConfig.url,cloudConfig.publishableKey)}catch(e){$('status').textContent=e.message}}
 bind('signup',async()=>{await accounts().register($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Check email for confirmation code';});
 bind('login',async()=>{await accounts().login($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Signed in. Verify your authenticator to access Cloud.';window.dispatchEvent(new Event('nightx-mfa-required'));});
-bind('confirmEmail',async()=>{const d=await accounts().confirm($('email').value,$('emailCode').value);$('emailCode').value='';$('accountState').textContent=d.session?'Email confirmed. Set up or verify your authenticator to access Cloud.':'Email confirmed. Sign in with your password.';if(d.session)window.dispatchEvent(new Event('nightx-mfa-required'));});
+const confirmButton=$('confirmEmail');
+confirmButton.disabled=false;
+$('confirmationStatus').textContent=document.documentElement.lang==='tr'?'Doğrulama hazır.':'Ready to verify.';
+confirmButton.addEventListener('click',async()=>{
+ const tr=document.documentElement.lang==='tr',notice=$('confirmationStatus');
+ const msg=(en,t)=>tr?t:en;
+ confirmButton.disabled=true;confirmButton.setAttribute('aria-busy','true');
+ notice.dataset.state='busy';notice.textContent=msg('Verifying email…','E-posta doğrulanıyor…');
+ const timer=setTimeout(()=>{notice.textContent=msg('Still waiting for server…','Sunucu yanıtı bekleniyor…')},10000);
+ try{
+ const route=await confirmSession(accounts(),api().auth,$('email').value,$('emailCode').value);
+ $('emailCode').value='';notice.dataset.state='success';
+ const message=route==='login'?msg('Email verified. Sign in with your password.','E-posta doğrulandı. Parolanızla giriş yapın.'):route==='mfa'?msg('Email verified. Complete authenticator verification.','E-posta doğrulandı. İki aşamalı doğrulamayı tamamlayın.'):msg('Email verified. Cloud access ready.','E-posta doğrulandı. Bulut erişimi hazır.');
+ notice.textContent=message;$('accountState').textContent=message;$('status').textContent=message;
+ if(route!=='login'){ $('securityNotice').textContent=message;window.dispatchEvent(new Event(route==='mfa'?'nightx-mfa-required':'nightx-cloud-ready')); }
+ }catch(e){notice.dataset.state='error';notice.textContent=msg('Verification failed: ','Doğrulama başarısız: ')+(e.message||msg('Unknown error','Bilinmeyen hata'));$('status').textContent=notice.textContent;}
+ finally{clearTimeout(timer);confirmButton.disabled=false;confirmButton.removeAttribute('aria-busy');}
+});
 bind('resetPassword',async()=>{await accounts().reset($('email').value);$('accountState').textContent='Check email for recovery code';});
 bind('recoverPassword',async()=>{await accounts().recover($('email').value,$('emailCode').value,$('password').value);$('emailCode').value='';$('password').value='';$('accountState').textContent='Password updated';});
 bind('logout',async()=>{await accounts().logout();$('backupPassphrase').value='';$('encryptedFile').value='';selectedDevice=null;$('activeDevice').textContent='No device selected';snapshot=null;$('autoSync').checked=false;$('syncRevision').textContent='Fetch cloud revision first.';$('backups').replaceChildren();clearPreview();$('gallery').replaceChildren();$('albumSelect').replaceChildren(new Option('All photos / no album',''));$('photoFiles').value='';$('photoConsent').checked=false;currentFolder='';$('folderLocation').textContent='/';$('folders').replaceChildren();$('accountState').textContent='Signed out';$('password').value='';$('emailCode').value='';for(const id of ['items','devices','factorInfo'])$(id).replaceChildren();for(const id of ['factor','otp','settings','file'])$(id).value='';});
