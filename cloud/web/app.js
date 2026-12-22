@@ -1,14 +1,19 @@
+import {account} from './account.mjs';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 const $=id=>document.getElementById(id);
 let client;
 const check=r=>{if(r.error)throw r.error;return r.data};
 const bind=(id,fn)=>$(id).addEventListener('click',async()=>{try{await fn();$('status').textContent='Completed';}catch(e){$('status').textContent=e.message||'Request failed';}});
+const accounts=()=>account(api().auth);
 const api=()=>{if(!client)throw Error('Connect first');return client};
 async function user(){const d=check(await api().auth.getUser());if(!d.user)throw Error('Sign in first');return d.user}
 bind('connect',()=>{const url=new URL($('url').value);if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co'))throw Error('Use an HTTPS Supabase project URL');const key=$('key').value.trim();if(!key.startsWith('sb_publishable_'))throw Error('Use a publishable key, never a secret key');client=createClient(url.origin,key,{auth:{persistSession:false,autoRefreshToken:true}});});
-bind('signup',async()=>{check(await api().auth.signUp({email:$('email').value,password:$('password').value}));$('password').value='';alert('Check your email if confirmation is required.');});
-bind('login',async()=>{check(await api().auth.signInWithPassword({email:$('email').value,password:$('password').value}));$('password').value='';await refresh()});
-bind('logout',async()=>{check(await api().auth.signOut());for(const id of ['items','devices','factorInfo'])$(id).replaceChildren();for(const id of ['factor','otp','settings','file'])$(id).value='';});
+bind('signup',async()=>{await accounts().register($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Check email for confirmation code';});
+bind('login',async()=>{await accounts().login($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Signed in';});
+bind('confirmEmail',async()=>{await accounts().confirm($('email').value,$('emailCode').value);$('emailCode').value='';$('accountState').textContent='Email confirmed';});
+bind('resetPassword',async()=>{await accounts().reset($('email').value);$('accountState').textContent='Check email for recovery code';});
+bind('recoverPassword',async()=>{await accounts().recover($('email').value,$('emailCode').value,$('password').value);$('emailCode').value='';$('password').value='';$('accountState').textContent='Password updated';});
+bind('logout',async()=>{await accounts().logout();$('accountState').textContent='Signed out';$('password').value='';$('emailCode').value='';for(const id of ['items','devices','factorInfo'])$(id).replaceChildren();for(const id of ['factor','otp','settings','file'])$(id).value='';});
 bind('enroll',async()=>{await user();const d=check(await api().auth.mfa.enroll({factorType:'totp',friendlyName:'NightX Cloud'}));$('factor').value=d.id;$('factorInfo').textContent='Enter this secret in your authenticator, then verify: '+d.totp.secret;});
 bind('factors',async()=>{const d=check(await api().auth.mfa.listFactors());$('factorInfo').textContent=d.all.map(f=>f.id+' '+f.status).join('\n');});
 bind('verify',async()=>{check(await api().auth.mfa.challengeAndVerify({factorId:$('factor').value,code:$('otp').value}));$('otp').value='';$('factorInfo').textContent='Authenticator verified';});
