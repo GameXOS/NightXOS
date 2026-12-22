@@ -31,3 +31,5 @@ jobs:
           path: cloud/web
       - uses: actions/deploy-pages@v4
         id: deployment
+
+# Redeploy NightX Web from the current main branch.
