@@ -9,4 +9,5 @@ document.getElementById('nextPhotos').onclick=()=>show(sections.findIndex(s=>s.q
 document.getElementById('nextBackup').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Sync'));
 document.getElementById('nextSync').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Web'));
 document.getElementById('nextWeb').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Devices'));
+document.getElementById('nextDevices').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Security'));
 show(0);
