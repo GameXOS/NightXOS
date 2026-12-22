@@ -10,7 +10,7 @@ import {albumName,validatePhoto,albumPhotos} from './photos.mjs';
 let previewUrl=null;
 import {folderPath,visibleFolders,visibleItems,ownedPath} from './drive.mjs';
 let currentFolder='';
-import {account} from './account.mjs';
+import {account} from './account.mjs?v=otp8';
 import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/+esm';
 const $=id=>document.getElementById(id);
 let client;
