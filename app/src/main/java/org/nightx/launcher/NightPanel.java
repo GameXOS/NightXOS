@@ -106,6 +106,17 @@ final class NightSettings {
         });
         row(home, body, home.t("Colors", "Renkler"), () -> { dialog.dismiss(); home.wallpaper(); });
         row(home, body, home.t("Customize dock", "Dock düzenle"), () -> { dialog.dismiss(); home.editDock(); });
+        row(home, body, home.t("Icon style", "Simge stili"), () -> { dialog.dismiss(); home.iconStyle(); });
+        row(home, body, home.t("Widget size", "Widget boyutu"), () -> { dialog.dismiss(); home.resizeWidget(); });
+        row(home, body, home.t("Reset appearance", "Görünümü sıfırla"), () ->
+            new android.app.AlertDialog.Builder(home)
+                .setTitle(home.t("Reset appearance?", "Görünüm sıfırlansın mı?"))
+                .setMessage(home.t("Resets colors, icon style, grid and widget size. Apps, dock and widgets remain.", "Renkler, simgeler, ızgara ve widget boyutu sıfırlanır. Uygulamalar, dock ve widgetlar korunur."))
+                .setNegativeButton(android.R.string.cancel, null)
+                .setPositiveButton(android.R.string.ok, (d, w) -> {
+                    home.getPreferences(0).edit().remove("wall").remove("icon_style").remove("columns").remove("widget_height").apply();
+                    home.columns = 4; home.page = 0; dialog.dismiss(); home.render();
+                }).show());
         row(home, body, home.t("Android settings", "Android ayarları"), () -> {
             try { home.startActivity(new Intent(Settings.ACTION_SETTINGS)); }
             catch (ActivityNotFoundException | SecurityException e) {
@@ -113,7 +124,10 @@ final class NightSettings {
             }
         });
         row(home, body, home.t("Check launcher updates", "Başlatıcı güncellemelerini kontrol et"), () -> NightUpdates.check(home));
-        body.addView(home.label("NightXOS 0.1 • Experimental", 16));
+        String version = "unknown";
+        try { version = home.getPackageManager().getPackageInfo(home.getPackageName(), 0).versionName; }
+        catch (android.content.pm.PackageManager.NameNotFoundException ignored) {}
+        body.addView(home.label("Night Launcher " + version + " • Experimental", 16));
         body.addView(home.label(home.t("Reported device: ", "Bildirilen cihaz: ") + android.os.Build.MODEL, 14));
         body.addView(home.label("Android " + android.os.Build.VERSION.RELEASE + " / API " + android.os.Build.VERSION.SDK_INT, 14));
         body.addView(home.label(home.t("Device identity is not a compatibility test.", "Cihaz kimliği uyumluluk testi değildir."), 13));
