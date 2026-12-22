@@ -20,9 +20,16 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle -p manager :app:assembleDebug
+      - name: Enable KVM for emulator
+        run: |
+          test -c /dev/kvm
+          sudo chown "$(id -u):$(id -g)" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 35
+          emulator-boot-timeout: 300
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -no-snapshot
           arch: x86_64
           target: google_apis
           script: adb install manager/app/build/outputs/apk/debug/app-debug.apk && adb shell am start -W -n org.nightx.manager/.MainActivity && adb shell pidof org.nightx.manager
