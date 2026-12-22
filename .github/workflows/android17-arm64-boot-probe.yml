@@ -1,0 +1,61 @@
+name: Android 17 ARM64 Boot Probe
+on:
+  push:
+    paths:
+      - '.github/workflows/android17-arm64-boot-probe.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  boot-probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Attempt official ARM64 guest boot
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out/arm64-boot
+          sdk="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          "$sdk" --list --channel=3 > out/arm64-boot/catalog.txt
+          image=""
+          for api in 37.0 37.1 37.2 37; do
+            candidate="system-images;android-$api;google_apis;arm64-v8a"
+            if awk -F '|' -v p="$candidate" '{gsub(/^[ \t]+|[ \t]+$/, "", $1); if ($1==p) found=1} END {exit !found}' out/arm64-boot/catalog.txt; then
+              image="$candidate"
+              break
+            fi
+          done
+          test -n "$image"
+          "$sdk" --channel=3 emulator "$image"
+          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n night-arm64 -k "$image" --force
+          "$ANDROID_HOME/emulator/emulator" -avd night-arm64 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -accel off > out/arm64-boot/emulator.log 2>&1 &
+          pid=$!
+          trap 'kill "$pid" 2>/dev/null || true' EXIT
+          for i in $(seq 1 120); do
+            if ! kill -0 "$pid" 2>/dev/null; then
+              cat out/arm64-boot/emulator.log
+              exit 1
+            fi
+            if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              adb -e shell getprop > out/arm64-boot/properties.txt
+              adb -e shell uname -m | tr -d '\r' | tee out/arm64-boot/architecture.txt
+              grep -Fx aarch64 out/arm64-boot/architecture.txt
+              bash tools/android17_emulator_probe.sh
+              exit 0
+            fi
+            sleep 10
+          done
+          echo "::error::ARM64 Android boot not verified"
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android17-arm64-boot-attempt
+          path: |
+            out/arm64-boot/
+            out/android17/
