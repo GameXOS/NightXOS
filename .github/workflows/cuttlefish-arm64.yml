@@ -1,0 +1,84 @@
+name: Cuttlefish ARM64 Experimental
+on:
+  workflow_dispatch:
+    inputs:
+      image_url:
+        description: Official ARM64 Cuttlefish image ZIP URL
+        required: true
+      host_url:
+        description: Matching x86_64 Cuttlefish host package URL
+        required: true
+      image_sha256:
+        description: Image SHA256
+        required: true
+      host_sha256:
+        description: Host package SHA256
+        required: true
+permissions:
+  contents: read
+jobs:
+  boot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      IMAGE_URL: ${{ inputs.image_url }}
+      HOST_URL: ${{ inputs.host_url }}
+      IMAGE_SHA: ${{ inputs.image_sha256 }}
+      HOST_SHA: ${{ inputs.host_sha256 }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download verified inputs
+        run: |
+          set -euo pipefail
+          mkdir -p cf out/cuttlefish
+          for url in "$IMAGE_URL" "$HOST_URL"; do
+            [[ "$url" =~ ^https://(ci.android.com|androidbuildinternal.googleapis.com|storage.googleapis.com)/ ]]
+          done
+          [[ "$IMAGE_SHA" =~ ^[a-fA-F0-9]{64}$ && "$HOST_SHA" =~ ^[a-fA-F0-9]{64}$ ]]
+          curl --fail --location --proto '=https' --proto-redir '=https' "$IMAGE_URL" -o "$RUNNER_TEMP/image.zip"
+          curl --fail --location --proto '=https' --proto-redir '=https' "$HOST_URL" -o "$RUNNER_TEMP/host.tar.gz"
+          printf '%s  %s\n' "$IMAGE_SHA" "$RUNNER_TEMP/image.zip" "$HOST_SHA" "$RUNNER_TEMP/host.tar.gz" | sha256sum -c -
+          tar -xzf "$RUNNER_TEMP/host.tar.gz" -C cf
+          unzip -q "$RUNNER_TEMP/image.zip" -d cf
+          file cf/bin/launch_cvd | tee out/cuttlefish/host.txt
+          test -x cf/bin/launch_cvd
+      - name: Attempt software emulation
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y qemu-system-arm
+          mkdir -p "$RUNNER_TEMP/qemu"
+          cat > "$RUNNER_TEMP/qemu/qemu-system-aarch64" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          args=()
+          for arg in "$@"; do
+            arg="${arg//accel=kvm/accel=tcg}"
+            [[ "$arg" != host ]] || arg=max
+            args+=("$arg")
+          done
+          exec /usr/bin/qemu-system-aarch64 "${args[@]}"
+          EOF
+          chmod +x "$RUNNER_TEMP/qemu/qemu-system-aarch64"
+          cd cf
+          export HOME="$PWD"
+          trap './bin/stop_cvd || true' EXIT
+          timeout 45m ./bin/launch_cvd --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" 2>&1 | tee ../out/cuttlefish/launch.log
+          for i in $(seq 1 60); do
+            if [[ "$(timeout 10 ./bin/adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              ./bin/adb -e shell getprop | tee ../out/cuttlefish/properties.txt
+              ./bin/adb -e shell uname -m | tr -d '\r' | grep -Fx aarch64
+              ./bin/adb -e shell getprop ro.build.version.sdk | tr -d '\r' | grep -Fx 37
+              ./bin/adb -e shell getprop ro.build.version.release | tr -d '\r' | grep -Fx 17
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: cuttlefish-arm64-evidence
+          path: |
+            out/cuttlefish/
+            cf/cuttlefish/instances/*/*.log
