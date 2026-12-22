@@ -1,0 +1,80 @@
+name: NightXOS Offline Image Integration
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/pixelos17-integration-test.yml'
+permissions:
+  contents: read
+jobs:
+  integrate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle :app:assembleDebug
+      - run: gradle -p nightui :ui:assembleDebug :cc:assembleDebug
+      - name: Assemble verified components
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 tools/build_bootanimation.py out/bootanimation.zip
+          sdktools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          python3 tools/stage_system_ui.py out/system-ui-review.zip "$sdktools" app/build/outputs/apk/debug/app-debug.apk nightui/ui/build/outputs/apk/debug/ui-debug.apk nightui/cc/build/outputs/apk/debug/cc-debug.apk
+          python3 tools/assemble_guest_payload.py --launcher app/build/outputs/apk/debug/app-debug.apk --ui nightui/ui/build/outputs/apk/debug/ui-debug.apk --cc nightui/cc/build/outputs/apk/debug/cc-debug.apk --boot out/bootanimation.zip --output out/guest-payload
+      - name: Integrate into disposable offline filesystem copy
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --max-time 1800 -o "$work/base.gz" 'https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_PixelOS17_POCOF7.img.gz'
+          echo "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca  $work/base.gz" | sha256sum -c -
+          gzip -dc "$work/base.gz" > "$work/test.img"
+          test "$(blkid -p -s TYPE -o value "$work/test.img")" = ext4
+          e2fsck -fn "$work/test.img"
+          python3 - "$work/test.img" <<'PY'
+          import hashlib, json, pathlib, subprocess, sys, tempfile
+          image = sys.argv[1]
+          payload = pathlib.Path("out/guest-payload").resolve()
+          def debug(command, write=False):
+              args = ["debugfs"] + (["-w"] if write else []) + ["-R", command, image]
+              return subprocess.check_output(args, stderr=subprocess.STDOUT, text=True)
+          def exists(path):
+              return "Inode:" in debug("stat " + path)
+          roots = [r for r in ("/system", "") if exists(r + "/app") and exists(r + "/media")]
+          if len(roots) != 1:
+              raise RuntimeError("Ambiguous filesystem layout")
+          root = roots[0]
+          manifest = json.loads((payload / "manifest.json").read_text())
+          for item in manifest["files"]:
+              relative = pathlib.PurePosixPath(item["path"])
+              source = payload / relative
+              assert hashlib.sha256(source.read_bytes()).hexdigest() == item["sha256"]
+              dest = root + "/" + str(relative.relative_to("system"))
+              parent = dest.rsplit("/", 1)[0]
+              if not exists(parent):
+                  debug("mkdir " + parent, True)
+              assert exists(parent)
+              if exists(dest):
+                  if relative.name != "bootanimation.zip":
+                      raise RuntimeError("Unexpected existing APK: " + dest)
+                  debug("rm " + dest, True)
+              debug("write " + str(source) + " " + dest, True)
+              with tempfile.TemporaryDirectory() as tmp:
+                  target = pathlib.Path(tmp) / "readback"
+                  debug("dump " + dest + " " + str(target))
+                  assert hashlib.sha256(target.read_bytes()).hexdigest() == item["sha256"]
+              print("Verified filesystem readback:", dest)
+          PY
+          e2fsck -fn "$work/test.img"
+          gzip -n -c "$work/test.img" > "$work/NightXOS-2.0-experimental.img.gz"
+          gzip -t "$work/NightXOS-2.0-experimental.img.gz"
+          sha256sum "$work/NightXOS-2.0-experimental.img.gz"
+          echo 'Offline integration and readback passed. Image discarded; no distribution, boot or installation claim.' >> "$GITHUB_STEP_SUMMARY"
