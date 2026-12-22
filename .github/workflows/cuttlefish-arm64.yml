@@ -6,7 +6,7 @@ on:
         description: Official ARM64 Cuttlefish image ZIP URL
         required: true
       host_url:
-        description: Matching x86_64 Cuttlefish host package URL
+        description: Matching ARM64 Cuttlefish host package URL
         required: true
       image_sha256:
         description: Image SHA256
@@ -18,7 +18,7 @@ permissions:
   contents: read
 jobs:
   boot:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 90
     env:
       IMAGE_URL: ${{ inputs.image_url }}
@@ -42,6 +42,7 @@ jobs:
           unzip -q "$RUNNER_TEMP/image.zip" -d cf
           file cf/bin/launch_cvd | tee out/cuttlefish/host.txt
           test -x cf/bin/launch_cvd
+          grep -Ei 'aarch64|ARM aarch64' out/cuttlefish/host.txt
       - name: Attempt software emulation
         run: |
           set -euo pipefail
