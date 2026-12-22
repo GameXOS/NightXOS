@@ -5,4 +5,5 @@ document.getElementById('next').onclick=()=>show(current+1);
 document.getElementById('nextAccount').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent.startsWith('NightX Drive')));
 document.getElementById('nextDrive').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Photos'));
 document.getElementById('nextPhotos').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Backup'));
+document.getElementById('nextBackup').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Sync'));
 show(0);
