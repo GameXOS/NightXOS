@@ -33,7 +33,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p out/android17
-          sdkmanager --list --channel=3 > out/android17/sdk-packages.txt
+          sdkmanager_bin="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          if [[ ! -x "$sdkmanager_bin" ]]; then
+            sdkmanager_bin=$(find "$ANDROID_HOME/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
+          fi
+          [[ -x "$sdkmanager_bin" ]]
+          "$sdkmanager_bin" --list --channel=3 > out/android17/sdk-packages.txt
           for package in 'platforms;android-37' 'system-images;android-37;google_apis;x86_64'; do
             if ! awk -F '|' -v wanted="$package" '{gsub(/^[ \t]+|[ \t]+$/, "", $1); if ($1 == wanted) found=1} END {exit !found}' out/android17/sdk-packages.txt; then
               echo "::error::Required Android 17 SDK package unavailable: $package"
@@ -41,7 +46,7 @@ jobs:
               exit 1
             fi
           done
-          sdkmanager --channel=3 'platforms;android-37' 'system-images;android-37;google_apis;x86_64'
+          "$sdkmanager_bin" --channel=3 'platforms;android-37' 'system-images;android-37;google_apis;x86_64'
       - uses: reactivecircus/android-emulator-runner@v2
         with:
           api-level: 37
