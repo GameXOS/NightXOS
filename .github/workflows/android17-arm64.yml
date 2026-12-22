@@ -11,9 +11,8 @@ on:
 permissions:
   contents: read
 jobs:
-  platform-and-apps:
-    runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+  build-apks:
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -23,17 +22,36 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
-      - uses: android-actions/setup-android@v3
-        with:
-          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
-      - name: Verify SDK location
-        run: |
-          set -euo pipefail
-          test -d "$ANDROID_HOME"
-          echo "Android SDK: $ANDROID_HOME"
-          uname -m
       - run: gradle :app:assembleDebug
       - run: gradle -p nightui :ui:assembleDebug :cc:assembleDebug
+      - run: |
+          sha256sum app/build/outputs/apk/debug/app-debug.apk nightui/ui/build/outputs/apk/debug/ui-debug.apk nightui/cc/build/outputs/apk/debug/cc-debug.apk > apk-sha256.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: arm64-test-apks
+          path: |
+            app/build/outputs/apk/debug/app-debug.apk
+            nightui/ui/build/outputs/apk/debug/ui-debug.apk
+            nightui/cc/build/outputs/apk/debug/cc-debug.apk
+            apk-sha256.txt
+          if-no-files-found: error
+  platform-and-apps:
+    needs: build-apks
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - uses: actions/download-artifact@v4
+        with:
+          name: arm64-test-apks
+      - run: sha256sum -c apk-sha256.txt
       - run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
           sudo udevadm control --reload-rules
