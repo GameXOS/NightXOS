@@ -1,3 +1,4 @@
+import {cloudConfig,validateConfig} from './config.mjs';
 import {encryptBackup,decryptBackup,requireAal2} from './security.mjs';
 import {deviceLabel,devicePlatform,touchDevice} from './devices.mjs';
 let selectedDevice=null;
@@ -18,7 +19,9 @@ const accounts=()=>account(api().auth);
 const api=()=>{if(!client)throw Error('Connect first');return client};
 async function signedIn(){const d=check(await api().auth.getUser());if(!d.user)throw Error('Sign in first');return d.user}
 async function user(){const u=await signedIn();requireAal2(check(await api().auth.mfa.getAuthenticatorAssuranceLevel()).currentLevel);return u}
-bind('connect',()=>{if(client)throw Error('Reload to change projects');const url=new URL($('url').value);if(url.protocol!=='https:'||!url.hostname.endsWith('.supabase.co'))throw Error('Use an HTTPS Supabase project URL');const key=$('key').value.trim();if(!key.startsWith('sb_publishable_'))throw Error('Use a publishable key, never a secret key');client=createClient(url.origin,key,{auth:{persistSession:false,autoRefreshToken:true}});});
+function connectProject(url,key){if(client)throw Error('Reload to change projects');const c=validateConfig(url,key);client=createClient(c.url,c.key,{auth:{persistSession:false,autoRefreshToken:true}});const n=$('connectionNotice');n.textContent='Cloud project configured';n.dataset.tr='Bulut projesi yapılandırıldı';n.dataset.connected='true';window.dispatchEvent(new Event('nightx-connected'));}
+bind('connect',()=>connectProject($('url').value.trim(),$('key').value.trim()));
+if(cloudConfig.url&&cloudConfig.publishableKey){try{connectProject(cloudConfig.url,cloudConfig.publishableKey)}catch(e){$('status').textContent=e.message}}
 bind('signup',async()=>{await accounts().register($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Check email for confirmation code';});
 bind('login',async()=>{await accounts().login($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Signed in';});
 bind('confirmEmail',async()=>{await accounts().confirm($('email').value,$('emailCode').value);$('emailCode').value='';$('accountState').textContent='Email confirmed';});
