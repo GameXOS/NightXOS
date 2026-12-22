@@ -3,4 +3,5 @@ function show(i){current=Math.max(0,Math.min(i,sections.length-1));sections.forE
 document.getElementById('previous').onclick=()=>show(current-1);
 document.getElementById('next').onclick=()=>show(current+1);
 document.getElementById('nextAccount').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent.startsWith('NightX Drive')));
+document.getElementById('nextDrive').onclick=()=>show(sections.findIndex(s=>s.querySelector('h2').textContent==='NightX Photos'));
 show(0);
