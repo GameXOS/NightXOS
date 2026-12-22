@@ -1,0 +1,3 @@
+# NightXOS 2.0 Experimental — APK candidate
+
+Night Launcher, themes, widgets, Dynamic Island preview, settings, file/gallery/music tools, Game Space and desktop preview. Night UI and Control Center are separate APKs. A37 primary target; A15 LTE and A56 experimental identity profiles only. Generic API 30 and 35 launch tests passed on the previous code revision. New version requires fresh CI. Debug signing only; signing continuity is not established. No verified ROM, PixelOS 18 boot, system OTA or recovery. No physical device compatibility claim. Do not publish a ROM. APK release pending signature and CI verification.
