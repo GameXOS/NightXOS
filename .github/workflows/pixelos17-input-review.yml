@@ -1,0 +1,19 @@
+name: PixelOS 17 Input Review
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Download and verify original input
+        run: |
+          set -euo pipefail
+          image="$RUNNER_TEMP/OneOS_PixelOS17_POCOF7.img.gz"
+          trap 'rm -f "$image"' EXIT
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --max-time 1800 -o "$image" 'https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_PixelOS17_POCOF7.img.gz'
+          echo "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca  $image" | sha256sum -c -
+          gzip -t "$image"
+          echo 'Original input integrity verified; reuse rights and boot remain unverified.' >> "$GITHUB_STEP_SUMMARY"
