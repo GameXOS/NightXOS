@@ -15,7 +15,7 @@ import {createClient} from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2
 const $=id=>document.getElementById(id);
 let client;
 const check=r=>{if(r.error)throw r.error;return r.data};
-const bind=(id,fn)=>$(id).addEventListener('click',async()=>{try{await fn();$('status').textContent='Completed';}catch(e){$('status').textContent=e.message||'Request failed';}});
+const bind=(id,fn)=>$(id).addEventListener('click',async()=>{try{await fn();$('status').textContent='Completed';}catch(e){$('status').textContent=e.message||'Request failed';if(['signup','login','resetPassword','recoverPassword'].includes(id))$('accountState').textContent=e.message||'Request failed';}});
 const accounts=()=>account(api().auth);
 const api=()=>{if(!client)throw Error('Connect first');return client};
 async function signedIn(){const d=check(await api().auth.getUser());if(!d.user)throw Error('Sign in first');return d.user}
@@ -24,7 +24,9 @@ async function user(){const u=await signedIn();requireAal2(check(await api().aut
 function connectProject(url,key){if(client)throw Error('Reload to change projects');const c=validateConfig(url,key);client=createClient(c.url,c.key,{auth:{persistSession:false,autoRefreshToken:true}});const n=$('connectionNotice');n.textContent='Cloud project configured';n.dataset.tr='Bulut projesi yapılandırıldı';n.dataset.connected='true';window.dispatchEvent(new Event('nightx-connected'));}
 bind('connect',()=>connectProject($('url').value.trim(),$('key').value.trim()));
 if(cloudConfig.url&&cloudConfig.publishableKey){try{connectProject(cloudConfig.url,cloudConfig.publishableKey)}catch(e){$('status').textContent=e.message}}
-bind('signup',async()=>{await accounts().register($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Check email for confirmation code';});
+function authMode(mode){const login=mode==='login',signup=mode==='signup',confirm=mode==='confirm',recover=mode==='recover';for(const [id,visible] of Object.entries({password:login||signup||recover,login,signup,emailCode:confirm||recover,confirmEmail:confirm,confirmationStatus:confirm,resetPassword:login,recoverPassword:recover,recoveryHint:recover}))$(id).hidden=!visible;$('loginTab').setAttribute('aria-pressed',String(login));$('signupTab').setAttribute('aria-pressed',String(signup||confirm));$('authTitle').textContent=({login:'Log in to NightX',signup:'Create your NightX account',confirm:'Verify your email',recover:'Reset your password'})[mode];$('password').autocomplete=signup||recover?'new-password':'current-password';}
+$('loginTab').onclick=()=>authMode('login');$('signupTab').onclick=()=>authMode('signup');authMode('login');
+bind('signup',async()=>{await accounts().register($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Check email for confirmation code';authMode('confirm');});
 bind('login',async()=>{await accounts().login($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Signed in. Verify your authenticator to access Cloud.';const a=check(await api().auth.mfa.getAuthenticatorAssuranceLevel());if(a.currentLevel==='aal2')await openConsole();else window.dispatchEvent(new Event('nightx-mfa-required'));});
 const confirmButton=$('confirmEmail');
 confirmButton.disabled=false;
@@ -40,14 +42,14 @@ confirmButton.addEventListener('click',async()=>{
  const route=await confirmSession(accounts(),api().auth,$('email').value,$('emailCode').value);
  $('emailCode').value='';notice.dataset.state='success';
  const message=route==='login'?msg('Email verified. Sign in with your password.','E-posta doğrulandı. Parolanızla giriş yapın.'):route==='mfa'?msg('Email verified. Complete authenticator verification.','E-posta doğrulandı. İki aşamalı doğrulamayı tamamlayın.'):msg('Email verified. Cloud access ready.','E-posta doğrulandı. Bulut erişimi hazır.');
- notice.textContent=message;$('accountState').textContent=message;$('status').textContent=message;
+ if(route==='login')authMode('login');notice.textContent=message;$('accountState').textContent=message;$('status').textContent=message;
  if(route==='ready')await openConsole();else if(route==='mfa'){ $('securityNotice').textContent=message;window.dispatchEvent(new Event('nightx-mfa-required')); }
  }catch(e){notice.dataset.state='error';notice.textContent=msg('Verification failed: ','Doğrulama başarısız: ')+(e.message||msg('Unknown error','Bilinmeyen hata'));$('status').textContent=notice.textContent;}
  finally{clearTimeout(timer);confirmButton.disabled=false;confirmButton.removeAttribute('aria-busy');}
 });
-bind('resetPassword',async()=>{await accounts().reset($('email').value);$('accountState').textContent='Check email for recovery code';});
-bind('recoverPassword',async()=>{await accounts().recover($('email').value,$('emailCode').value,$('password').value);$('emailCode').value='';$('password').value='';$('accountState').textContent='Password updated';});
-bind('logout',async()=>{await accounts().logout();$('personalConsole').hidden=true;$('consoleIdentity').textContent='';window.dispatchEvent(new Event('nightx-connected'));$('backupPassphrase').value='';$('encryptedFile').value='';selectedDevice=null;$('activeDevice').textContent='No device selected';snapshot=null;$('autoSync').checked=false;$('syncRevision').textContent='Fetch cloud revision first.';$('backups').replaceChildren();clearPreview();$('gallery').replaceChildren();$('albumSelect').replaceChildren(new Option('All photos / no album',''));$('photoFiles').value='';$('photoConsent').checked=false;currentFolder='';$('folderLocation').textContent='/';$('folders').replaceChildren();$('accountState').textContent='Signed out';$('password').value='';$('emailCode').value='';for(const id of ['items','devices','factorInfo'])$(id).replaceChildren();for(const id of ['factor','otp','settings','file'])$(id).value='';});
+bind('resetPassword',async()=>{await accounts().reset($('email').value);$('accountState').textContent='Check email for recovery code';authMode('recover');});
+bind('recoverPassword',async()=>{await accounts().recover($('email').value,$('emailCode').value,$('password').value);$('emailCode').value='';$('password').value='';$('accountState').textContent='Password updated';authMode('login');});
+bind('logout',async()=>{await accounts().logout();$('personalConsole').hidden=true;$('consoleIdentity').textContent='';window.dispatchEvent(new Event('nightx-connected'));$('backupPassphrase').value='';$('encryptedFile').value='';selectedDevice=null;$('activeDevice').textContent='No device selected';snapshot=null;$('autoSync').checked=false;$('syncRevision').textContent='Fetch cloud revision first.';$('backups').replaceChildren();clearPreview();$('gallery').replaceChildren();$('albumSelect').replaceChildren(new Option('All photos / no album',''));$('photoFiles').value='';$('photoConsent').checked=false;currentFolder='';$('folderLocation').textContent='/';$('folders').replaceChildren();$('accountState').textContent='Signed out';authMode('login');$('password').value='';$('emailCode').value='';for(const id of ['items','devices','factorInfo'])$(id).replaceChildren();for(const id of ['factor','otp','settings','file'])$(id).value='';});
 $('consoleLogout').onclick=()=>$('logout').click();
 bind('enroll',async()=>{await signedIn();const d=check(await api().auth.mfa.enroll({factorType:'totp',friendlyName:'NightX Cloud'}));$('factor').value=d.id;$('factorInfo').textContent='Enter this secret in your authenticator, then verify: '+d.totp.secret;});
 bind('factors',async()=>{const d=check(await api().auth.mfa.listFactors());$('factorInfo').textContent=d.all.map(f=>f.id+' '+f.status).join('\n');});
