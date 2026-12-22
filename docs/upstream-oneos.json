@@ -1,0 +1,10 @@
+{
+  "repository": "https://github.com/fahadalijaved/OneOS",
+  "revision": "9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09",
+  "license_notice": "https://github.com/fahadalijaved/OneOS/blob/9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09/NOTICE",
+  "observed_image": "OneOS_PixelOS17_POCOF7.img.gz",
+  "pixelos18_verified": false,
+  "runtime_reuse_verified": false,
+  "imported": false,
+  "installation_allowed": false
+}
