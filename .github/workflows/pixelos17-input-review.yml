@@ -1,5 +1,9 @@
 name: PixelOS 17 Input Review
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/pixelos17-input-review.yml'
 permissions:
   contents: read
 jobs:
