@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "model": "SM-A566B",
+  "retail_model": "SM-A566B/DS",
+  "name": "Samsung Galaxy A56 5G",
+  "soc": "Exynos 1580",
+  "architecture": "arm64",
+  "status": "Experimental",
+  "identity_detection": {
+    "manufacturer": "samsung",
+    "models": [
+      "SM-A566B",
+      "SM-A566B/DS"
+    ],
+    "mode": "read-only"
+  },
+  "launcher": {
+    "status": "untested"
+  },
+  "pixel18": {
+    "boot_verified": false
+  },
+  "kernel": {
+    "verified": false
+  },
+  "runtime": {
+    "verified": false
+  },
+  "system_installation_allowed": false
+}
