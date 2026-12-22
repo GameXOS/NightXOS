@@ -181,6 +181,10 @@ final class NightDevice {
             + "Manufacturer: " + maker + "\nModel: " + model
             + "\nDevice: " + android.os.Build.DEVICE
             + "\nHardware: " + android.os.Build.HARDWARE
+            + "\nKernel: " + android.system.Os.uname().release
+            + "\nKernel architecture: " + android.system.Os.uname().machine
+            + "\nOneOS: " + (a56 ? home.t("Other Pixel image boot reported", "Başka Pixel imajı açılışı raporlanmış") : a15 ? home.t("Other guest boots reported", "Başka sistem açılışları raporlanmış") : target ? home.t("Listed; boot unverified", "Listelenmiş; açılış doğrulanmadı") : home.t("Unknown", "Bilinmiyor"))
+            + "\nPixelOS 18: " + home.t("Unverified", "Doğrulanmadı")
             + "\nAndroid: " + android.os.Build.VERSION.RELEASE
             + "\nAPI: " + android.os.Build.VERSION.SDK_INT
             + "\nARM64: " + arm64
