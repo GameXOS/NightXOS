@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
  TextView title=new TextView(this); title.setText("NightXOS"); title.setTextSize(34); title.setTextColor(0xffeeeaff); layout.addView(title);
  TextView sub=new TextView(this); sub.setText("SYSTEM MANAGER  •  EXPERIMENTAL"); sub.setTextColor(0xffa7a0cf); layout.addView(sub);
  LinearLayout card=new LinearLayout(this); card.setOrientation(1); card.setPadding(28,28,28,28);
- android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(); bg.setColor(0xff252940); bg.setCornerRadius(32); card.setBackground(bg);
+ card.setBackgroundResource(R.drawable.nightx_tile_bg);
  LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2); cp.topMargin=28; layout.addView(card,cp);
  TextView name=new TextView(this); name.setText("NightXOS 2.0"); name.setTextSize(26); name.setTextColor(0xffeeeaff); card.addView(name);
  TextView base=new TextView(this); base.setText("PixelOS 17  /  ARM64"); base.setTextColor(0xffb8b0ed); card.addView(base);
@@ -26,7 +26,13 @@ public class MainActivity extends Activity {
  Button pick=new Button(this); pick.setText("Verify base image SHA-256"); card.addView(pick);
  pick.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,1);});
  TextView components=new TextView(this); components.setPadding(0,32,0,12); components.setText("NightXOS components"); components.setTextSize(22); components.setTextColor(0xffeeeaff); layout.addView(components);
- for(String label:new String[]{"Night Launcher","Night UI","Night Control Center"}) { TextView item=new TextView(this); item.setText(label+"  •  Separate APK"); item.setTextColor(0xffc6c4df); item.setPadding(16,18,16,18); layout.addView(item); }
+ for(String label:new String[]{"Night Launcher","Night UI","Night Control Center"}) {
+ android.view.View item=getLayoutInflater().inflate(R.layout.nightx_row,layout,false);
+ ((TextView)item.findViewById(R.id.nightx_row_title)).setText(label);
+ TextView summary=item.findViewById(R.id.nightx_row_summary); summary.setText("Separate APK"); summary.setVisibility(android.view.View.VISIBLE);
+ item.findViewById(R.id.nightx_row_icon).setVisibility(android.view.View.GONE);
+ layout.addView(item);
+ }
  TextView credits=new TextView(this); credits.setText("Interface inspired by the previous GameXOS Manager. Upstream credits retained. No privileged runtime included."); credits.setTextColor(0xffa7a0cf); credits.setPadding(0,28,0,0); layout.addView(credits);
  setContentView(scroll);
  }
