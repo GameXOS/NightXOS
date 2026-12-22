@@ -27,6 +27,7 @@ bind('signup',async()=>{await accounts().register($('email').value,$('password')
 bind('login',async()=>{await accounts().login($('email').value,$('password').value);$('password').value='';$('accountState').textContent='Signed in. Verify your authenticator to access Cloud.';window.dispatchEvent(new Event('nightx-mfa-required'));});
 const confirmButton=$('confirmEmail');
 confirmButton.disabled=false;
+$('confirmationStatus').dataset.state='ready';
 $('confirmationStatus').textContent=document.documentElement.lang==='tr'?'Doğrulama hazır.':'Ready to verify.';
 confirmButton.addEventListener('click',async()=>{
  const tr=document.documentElement.lang==='tr',notice=$('confirmationStatus');
