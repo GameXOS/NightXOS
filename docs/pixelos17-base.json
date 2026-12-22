@@ -15,6 +15,8 @@
     "SM-A566B": "Community-reported boot relayed by user; exact image digest and independent test unverified",
     "SM-A566B/DS": "Community-reported boot relayed by user; exact image digest and independent test unverified"
   },
-  "integration_status": "blocked pending authorized inputs",
-  "installation_allowed": false
+  "integration_status": "input integrity passed; image modification and redistribution rights pending",
+  "installation_allowed": false,
+  "ci_digest_verified": true,
+  "ci_integrity_run": 51031750599
 }
