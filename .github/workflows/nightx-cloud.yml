@@ -1,0 +1,20 @@
+name: NightX Cloud tests
+on:
+  push:
+    paths:
+      - 'cloud/**'
+      - '.github/workflows/nightx-cloud.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  account:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test cloud/tests/account.test.mjs
+      - run: node --input-type=module --check < cloud/web/app.js
+      - run: node --check cloud/web/navigation.js
