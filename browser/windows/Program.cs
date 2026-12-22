@@ -1,13 +1,17 @@
 using Microsoft.Web.WebView2.WinForms;
 using System.Drawing;
 using System.Windows.Forms;
+using System.Text.Json;
 ApplicationConfiguration.Initialize();
 var form=new Form{Text="NightX Browser",Width=1200,Height=800,BackColor=Color.FromArgb(20,24,49)};
-var web=new WebView2{Dock=DockStyle.Fill};
-var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=48,BackColor=Color.FromArgb(35,42,78)};
-var address=new TextBox{Width=650};var go=new Button{Text="Go"};var back=new Button{Text="Back"};var reload=new Button{Text="Reload"};
-bar.Controls.AddRange(new Control[]{back,reload,address,go});form.Controls.Add(web);form.Controls.Add(bar);
-void Open(){var s=address.Text.Trim();if(!s.Contains("://"))s="https://"+s;if(Uri.TryCreate(s,UriKind.Absolute,out var u)&&u.Scheme=="https"&&web.CoreWebView2!=null)web.Source=u;else MessageBox.Show("Enter an HTTPS address");}
-go.Click+=(_,_)=>Open();back.Click+=(_,_)=>{if(web.CanGoBack)web.GoBack();};reload.Click+=(_,_)=>web.Reload();
-form.Shown+=async(_,_)=>{try{await web.EnsureCoreWebView2Async();web.CoreWebView2.NavigationStarting+=(_,e)=>{if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)||u.Scheme!="https")e.Cancel=true;};web.CoreWebView2.NewWindowRequested+=(_,e)=>{e.Handled=true;};web.CoreWebView2.SourceChanged+=(_,_)=>address.Text=web.Source.ToString();address.Text="https://www.google.com";Open();}catch(Exception e){MessageBox.Show("WebView2 runtime required: "+e.Message);}};
-Application.Run(form);
+var tabs=new TabControl{Dock=DockStyle.Fill};var bar=new FlowLayoutPanel{Dock=DockStyle.Top,Height=80,AutoScroll=true};var address=new TextBox{Width=400};
+var dir=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"NightXBrowser");Directory.CreateDirectory(dir);
+List<string> Read(string k){try{return JsonSerializer.Deserialize<List<string>>(File.ReadAllText(Path.Combine(dir,k+".json")))??new();}catch{return new();}}
+void Save(string k,string u){if(!Uri.TryCreate(u,UriKind.Absolute,out var uri)||uri.Scheme!="https")return;var list=Read(k);list.Remove(u);list.Insert(0,u);File.WriteAllText(Path.Combine(dir,k+".json"),JsonSerializer.Serialize(list.Take(200)));}
+WebView2? Active()=>tabs.SelectedTab?.Controls.OfType<WebView2>().FirstOrDefault();
+void Open(string s){s=s.Trim();if(!s.Contains("://"))s="https://"+s;if(Uri.TryCreate(s,UriKind.Absolute,out var u)&&u.Scheme=="https"&&Active()?.CoreWebView2!=null)Active()!.Source=u;else MessageBox.Show("Enter an HTTPS address");}
+async Task NewTab(string url){if(tabs.TabCount>=12)return;var page=new TabPage("New tab");var web=new WebView2{Dock=DockStyle.Fill};page.Controls.Add(web);tabs.TabPages.Add(page);tabs.SelectedTab=page;try{await web.EnsureCoreWebView2Async();web.CoreWebView2.NavigationStarting+=(_,e)=>{if(!Uri.TryCreate(e.Uri,UriKind.Absolute,out var u)||u.Scheme!="https")e.Cancel=true;};web.CoreWebView2.NewWindowRequested+=(_,e)=>e.Handled=true;web.CoreWebView2.SourceChanged+=(_,_)=>{if(tabs.SelectedTab==page)address.Text=web.Source.ToString();};web.CoreWebView2.NavigationCompleted+=(_,e)=>{if(e.IsSuccess){page.Text=web.Source.Host;try{Save("history",web.Source.ToString());}catch(IOException){}}};web.Source=new Uri(url);}catch(Exception e){MessageBox.Show("WebView2 runtime required: "+e.Message);}}
+void ShowList(string k){using var dialog=new Form{Text=k,Width=700,Height=450};var list=new ListBox{Dock=DockStyle.Fill};list.Items.AddRange(Read(k).ToArray());dialog.Controls.Add(list);list.DoubleClick+=(_,_)=>{if(list.SelectedItem is string u){Open(u);dialog.Close();}};dialog.ShowDialog(form);}
+void Button(string label,Action action){var b=new Button{Text=label,AutoSize=true};b.Click+=(_,_)=>{try{action();}catch(Exception e){MessageBox.Show(e.Message);}};bar.Controls.Add(b);}
+Button("Back",()=>{if(Active()?.CanGoBack==true)Active()!.GoBack();});Button("Reload",()=>Active()?.Reload());bar.Controls.Add(address);Button("Go",()=>Open(address.Text));Button("New tab",()=>{_=NewTab("https://www.google.com");});Button("Close tab",()=>{var p=tabs.SelectedTab;if(p!=null&&tabs.TabCount>1){tabs.TabPages.Remove(p);p.Dispose();}});Button("Save",()=>{if(Active()?.Source is Uri u)Save("bookmarks",u.ToString());});Button("Bookmarks",()=>ShowList("bookmarks"));Button("History",()=>ShowList("history"));Button("Clear history",()=>{if(MessageBox.Show("Clear NightX history list?","NightX",MessageBoxButtons.YesNo)==DialogResult.Yes)File.Delete(Path.Combine(dir,"history.json"));});Button("Cloud",()=>{_=NewTab("https://gamexos.github.io/NightXOS/");});
+tabs.SelectedIndexChanged+=(_,_)=>address.Text=Active()?.Source?.ToString()??"";form.Controls.Add(tabs);form.Controls.Add(bar);form.Shown+=async(_,_)=>await NewTab("https://www.google.com");Application.Run(form);
