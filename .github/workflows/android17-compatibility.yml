@@ -30,6 +30,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
       - name: Verify Android 17 SDK availability
+        id: sdk
         run: |
           set -euo pipefail
           mkdir -p out/android17
@@ -39,17 +40,26 @@ jobs:
           fi
           [[ -x "$sdkmanager_bin" ]]
           "$sdkmanager_bin" --list --channel=3 > out/android17/sdk-packages.txt
-          for package in 'platforms;android-37' 'system-images;android-37;google_apis;x86_64'; do
-            if ! awk -F '|' -v wanted="$package" '{gsub(/^[ \t]+|[ \t]+$/, "", $1); if ($1 == wanted) found=1} END {exit !found}' out/android17/sdk-packages.txt; then
-              echo "::error::Required Android 17 SDK package unavailable: $package"
-              echo "BLOCKED: missing $package; no Android 17 emulator test executed." >> "$GITHUB_STEP_SUMMARY"
-              exit 1
+          selected=""
+          for api in 37.0 37.1 37.2 37; do
+            image="system-images;android-$api;google_apis;x86_64"
+            if awk -F '|' -v wanted="$image" '{gsub(/^[ \t]+|[ \t]+$/, "", $1); if ($1 == wanted) found=1} END {exit !found}' out/android17/sdk-packages.txt; then
+              selected="$api"
+              break
             fi
           done
-          "$sdkmanager_bin" --channel=3 'platforms;android-37' 'system-images;android-37;google_apis;x86_64'
+          if [[ -z "$selected" ]]; then
+            echo "::error::No Android 17 Google APIs x86_64 image in SDK catalog"
+            exit 1
+          fi
+          echo "api=$selected" >> "$GITHUB_OUTPUT"
+          echo "Selected Android 17 SDK image: $selected" >> "$GITHUB_STEP_SUMMARY"
+          "$sdkmanager_bin" --channel=3 emulator platform-tools "system-images;android-$selected;google_apis;x86_64"
       - uses: reactivecircus/android-emulator-runner@v2
         with:
-          api-level: 37
+          api-level: ${{ steps.sdk.outputs.api }}
+          system-image-api-level: ${{ steps.sdk.outputs.api }}
+          channel: canary
           arch: x86_64
           target: google_apis
           disable-animations: true
