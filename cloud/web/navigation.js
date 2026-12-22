@@ -9,3 +9,5 @@ document.getElementById('previous').onclick=()=>show(current-1);document.getElem
 ['nextAccount','nextDrive','nextPhotos','nextBackup','nextSync','nextWeb','nextDevices'].forEach((id,i)=>document.getElementById(id).onclick=()=>show(i+2));
 document.getElementById('language').onchange=e=>language(e.target.value);
 window.addEventListener('nightx-connected',()=>show(1));language('en');show(1);
+
+window.addEventListener('nightx-mfa-required',()=>show(8));
