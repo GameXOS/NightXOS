@@ -1,8 +1,5 @@
 name: Android 17 ARM64 Boot Probe
 on:
-  push:
-    paths:
-      - '.github/workflows/android17-arm64-boot-probe.yml'
   workflow_dispatch:
 permissions:
   contents: read
