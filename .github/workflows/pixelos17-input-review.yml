@@ -15,5 +15,13 @@ jobs:
           trap 'rm -f "$image"' EXIT
           curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --max-time 1800 -o "$image" 'https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_PixelOS17_POCOF7.img.gz'
           echo "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca  $image" | sha256sum -c -
-          gzip -t "$image"
+          python3 - "$image" <<'PY'
+          import json, sys
+          from tools.image_verify import inspect_image
+          result = inspect_image(sys.argv[1], "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca")
+          print(json.dumps(result))
+          import os
+          with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as report:
+              report.write("Header format hint: " + result["format_hint"] + "; decompressed bytes: " + str(result["size"]) + "\n")
+          PY
           echo 'Original input integrity verified; reuse rights and boot remain unverified.' >> "$GITHUB_STEP_SUMMARY"
