@@ -166,7 +166,11 @@ final class NightDevice {
         boolean target = "samsung".equalsIgnoreCase(maker)
             && ("SM-A376B".equalsIgnoreCase(model) || "SM-A376B/DS".equalsIgnoreCase(model));
         boolean arm64 = java.util.Arrays.asList(android.os.Build.SUPPORTED_64_BIT_ABIS).contains("arm64-v8a");
-        String status = target
+        boolean a15 = "samsung".equalsIgnoreCase(maker)
+            && ("SM-A155F".equalsIgnoreCase(model) || "SM-A155F/DS".equalsIgnoreCase(model));
+        String status = a15
+            ? home.t("Galaxy A15 LTE • Experimental identity match; system compatibility unverified.", "Galaxy A15 LTE • Deneysel kimlik eşleşmesi; sistem uyumluluğu doğrulanmadı.")
+            : target
             ? home.t("Target model reported; compatibility unverified.", "Hedef model bildirildi; uyumluluk doğrulanmadı.")
             : home.t("Target model not confirmed.", "Hedef model doğrulanmadı.");
         String report = status + "\n\n"
