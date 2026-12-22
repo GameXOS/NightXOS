@@ -33,8 +33,13 @@ jobs:
           arch: x86_64
           target: google_apis
           script: adb install manager/app/build/outputs/apk/debug/app-debug.apk && adb shell am start -W -n org.nightx.manager/.MainActivity && adb shell pidof org.nightx.manager
+      - name: Prepare named APK
+        run: |
+          mkdir -p out
+          cp manager/app/build/outputs/apk/debug/app-debug.apk out/NightXOS.apk
+          sha256sum out/NightXOS.apk > out/NightXOS.apk.sha256
       - uses: actions/upload-artifact@v4
         with:
-          name: NightXOS-Manager-debug
-          path: manager/app/build/outputs/apk/debug/app-debug.apk
+          name: NightXOS-APK
+          path: out/NightXOS.apk*
           if-no-files-found: error
