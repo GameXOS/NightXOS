@@ -12,12 +12,23 @@ public class MainActivity extends Activity {
  private static final String EXPECTED="4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca";
  @Override public void onCreate(Bundle b) {
  super.onCreate(b);
- LinearLayout layout=new LinearLayout(this); layout.setOrientation(1); layout.setPadding(32,64,32,32);
- TextView title=new TextView(this); title.setText("NightXOS Manager"); title.setTextSize(28); layout.addView(title);
- status=new TextView(this); status.setText("PixelOS 17 | Experimental\nModel: "+Build.MODEL+"\nAndroid: "+Build.VERSION.RELEASE+"\nABI: "+Arrays.toString(Build.SUPPORTED_ABIS)+"\nRuntime: not integrated\nGuest boot: not verified"); layout.addView(status);
- Button pick=new Button(this); pick.setText("Verify base image SHA-256"); layout.addView(pick);
+ getWindow().setStatusBarColor(0xff101321); getWindow().setNavigationBarColor(0xff101321);
+ ScrollView scroll=new ScrollView(this); scroll.setFillViewport(true); scroll.setBackgroundColor(0xff101321);
+ LinearLayout layout=new LinearLayout(this); layout.setOrientation(1); layout.setPadding(24,48,24,32); scroll.addView(layout);
+ TextView title=new TextView(this); title.setText("NightXOS"); title.setTextSize(34); title.setTextColor(0xffeeeaff); layout.addView(title);
+ TextView sub=new TextView(this); sub.setText("SYSTEM MANAGER  •  EXPERIMENTAL"); sub.setTextColor(0xffa7a0cf); layout.addView(sub);
+ LinearLayout card=new LinearLayout(this); card.setOrientation(1); card.setPadding(28,28,28,28);
+ android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable(); bg.setColor(0xff252940); bg.setCornerRadius(32); card.setBackground(bg);
+ LinearLayout.LayoutParams cp=new LinearLayout.LayoutParams(-1,-2); cp.topMargin=28; layout.addView(card,cp);
+ TextView name=new TextView(this); name.setText("NightXOS 2.0"); name.setTextSize(26); name.setTextColor(0xffeeeaff); card.addView(name);
+ TextView base=new TextView(this); base.setText("PixelOS 17  /  ARM64"); base.setTextColor(0xffb8b0ed); card.addView(base);
+ status=new TextView(this); status.setPadding(0,20,0,20); status.setTextColor(0xffdeddf0); status.setText("Device: "+Build.MODEL+"\nAndroid: "+Build.VERSION.RELEASE+"\nABI: "+Arrays.toString(Build.SUPPORTED_ABIS)+"\nRuntime: not integrated\nGuest boot: not verified"); card.addView(status);
+ Button pick=new Button(this); pick.setText("Verify base image SHA-256"); card.addView(pick);
  pick.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,1);});
- setContentView(layout);
+ TextView components=new TextView(this); components.setPadding(0,32,0,12); components.setText("NightXOS components"); components.setTextSize(22); components.setTextColor(0xffeeeaff); layout.addView(components);
+ for(String label:new String[]{"Night Launcher","Night UI","Night Control Center"}) { TextView item=new TextView(this); item.setText(label+"  •  Separate APK"); item.setTextColor(0xffc6c4df); item.setPadding(16,18,16,18); layout.addView(item); }
+ TextView credits=new TextView(this); credits.setText("Interface inspired by the previous GameXOS Manager. Upstream credits retained. No privileged runtime included."); credits.setTextColor(0xffa7a0cf); credits.setPadding(0,28,0,0); layout.addView(credits);
+ setContentView(scroll);
  }
  @Override protected void onActivityResult(int request,int result,Intent data){
  super.onActivityResult(request,result,data);
