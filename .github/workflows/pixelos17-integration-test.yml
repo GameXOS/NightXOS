@@ -48,10 +48,16 @@ jobs:
               return subprocess.check_output(args, stderr=subprocess.STDOUT, text=True)
           def exists(path):
               return "Inode:" in debug("stat " + path)
-          roots = [r for r in ("/system", "") if exists(r + "/app") and exists(r + "/media")]
+          # Resolve the system root by its framework, not merely app/media.
+          roots = [r for r in ("/system", "") if exists(r + "/framework/framework.jar") and exists(r + "/app")]
+          for candidate in ("/", "/system", "/system/app", "/system/media", "/app", "/media"):
+              print(candidate, debug("stat " + candidate))
           if len(roots) != 1:
-              raise RuntimeError("Ambiguous filesystem layout")
+              raise RuntimeError("Cannot uniquely identify Android framework root: " + repr(roots))
           root = roots[0]
+          if not exists(root + "/media"):
+              debug("mkdir " + root + "/media", True)
+          assert exists(root + "/media")
           manifest = json.loads((payload / "manifest.json").read_text())
           for item in manifest["files"]:
               relative = pathlib.PurePosixPath(item["path"])
