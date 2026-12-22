@@ -32,7 +32,14 @@ jobs:
           done
           test -n "$image"
           "$sdk" --channel=3 emulator "$image"
-          echo no | "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n night-arm64 -k "$image" --force
+          export ANDROID_USER_HOME="$RUNNER_TEMP/night-android"
+          export ANDROID_EMULATOR_HOME="$ANDROID_USER_HOME"
+          export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/avdmanager" create avd -n night-arm64 -k "$image" --force -p "$ANDROID_AVD_HOME/night-arm64.avd" <<< no 2>&1 | tee out/arm64-boot/avd-create.log
+          "$ANDROID_HOME/emulator/emulator" -list-avds | tee out/arm64-boot/avds.txt
+          test -s "$ANDROID_AVD_HOME/night-arm64.ini"
+          grep -Fx night-arm64 out/arm64-boot/avds.txt
           "$ANDROID_HOME/emulator/emulator" -avd night-arm64 -no-window -no-audio -no-snapshot -gpu swiftshader_indirect -accel off > out/arm64-boot/emulator.log 2>&1 &
           pid=$!
           trap 'kill "$pid" 2>/dev/null || true' EXIT
