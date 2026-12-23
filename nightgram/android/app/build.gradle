@@ -2,5 +2,6 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
  namespace 'org.nightx.nightgram'
  compileSdk 35
+ sourceSets { main { java.srcDir 'tdlib/java'; jniLibs.srcDir 'tdlib/libs'; resources.srcDir 'tdlib/notices' } }
  defaultConfig { applicationId 'org.nightx.nightgram'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0-experimental' }
 }
