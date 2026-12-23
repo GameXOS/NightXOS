@@ -11,6 +11,8 @@ final class TelegramSession {
  private final LinearLayout rows;
  private final Button connect;
  private boolean visible=true;
+ private boolean contactsVisible=false;
+ private int contactsGeneration=0;
  private final Map<Long,Integer> unread=new HashMap<>();
  private long activeChat;
  private long attachmentChat;
@@ -50,7 +52,7 @@ final class TelegramSession {
  private String filter="";
  void search(String value){filter=value.toLowerCase(java.util.Locale.ROOT);refresh();}
  private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
- void setVisible(boolean v){visible=v;if(v)refresh();}
+ void setVisible(boolean v){visible=v;contactsVisible=false;contactsGeneration++;if(v)refresh();}
  private android.graphics.drawable.GradientDrawable bg(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  private Client client;
  private TdApi.AuthorizationState state;
@@ -88,7 +90,7 @@ final class TelegramSession {
   }else if(state instanceof TdApi.AuthorizationStateWaitPassword){
    prompt("Telegram two-step verification","Enter your Telegram password",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,v->send(new TdApi.CheckAuthenticationPassword(v)));
   }else if(state instanceof TdApi.AuthorizationStateReady){
-   status="Connected. Loading chats…";refresh();load();
+   status="Connected. Loading chats…";refresh();load();if(contactsVisible)showContacts();
   }else{status="Additional Telegram authorization required. This state is not supported in this experimental version.";refresh();}
  }
  private interface Submit{void accept(String v);}
@@ -107,6 +109,23 @@ final class TelegramSession {
   next.setOnClickListener(v->{String value=input.getText().toString();if(phone){value=prefix.getText().toString().trim()+value.replaceAll("[ ()-]","");if(!value.matches("[+][1-9][0-9]{6,14}")){input.setError("Enter country code and phone number");return;}}if(value.isEmpty()){input.setError("Required");return;}input.setText("");submit.accept(value);});
   Button cancel=new Button(activity);cancel.setText("Back");panel.addView(cancel);cancel.setOnClickListener(v->dialog.dismiss());
   dialog.setContentView(page);dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);dialog.show();dialog.getWindow().setLayout(-1,-1);
+ }
+ void showContacts(){
+  contactsVisible=true; final int generation=++contactsGeneration;
+  rows.removeAllViews();connect.setText("Refresh contacts");
+  if(!(state instanceof TdApi.AuthorizationStateReady)){body.setText("Connect Telegram to load contacts");connect.setText("Connect Telegram");return;}
+  body.setText("Loading Telegram contacts…");
+  client.send(new TdApi.GetContacts(),o->activity.runOnUiThread(()->{
+   if(!contactsVisible||generation!=contactsGeneration||activity.isFinishing())return;
+   if(!(o instanceof TdApi.Users)){body.setText("Unable to load contacts");return;}
+   long[] ids=((TdApi.Users)o).userIds;body.setText(ids.length==0?"No Telegram contacts":"Telegram contacts");
+   for(long uid:ids)client.send(new TdApi.GetUser(uid),u->activity.runOnUiThread(()->{
+    if(!contactsVisible||generation!=contactsGeneration||activity.isFinishing()||!(u instanceof TdApi.User))return;
+    TdApi.User user=(TdApi.User)u;String name=(user.firstName+" "+user.lastName).trim();final String label=name.isEmpty()?"Telegram contact":name;
+    Button row=new Button(activity);row.setAllCaps(false);row.setText(label);rows.addView(row);
+    row.setOnClickListener(v->{if(!(state instanceof TdApi.AuthorizationStateReady))return;client.send(new TdApi.CreatePrivateChat(uid,false),c->activity.runOnUiThread(()->{if(!contactsVisible||generation!=contactsGeneration||activity.isFinishing())return;if(c instanceof TdApi.Chat){TdApi.Chat chat=(TdApi.Chat)c;openChat(chat.id,chat.title);}else Toast.makeText(activity,"Unable to open contact",Toast.LENGTH_SHORT).show();}));});
+   }));
+  }));
  }
  private void chooseChat(){
   if(!(state instanceof TdApi.AuthorizationStateReady))return;
