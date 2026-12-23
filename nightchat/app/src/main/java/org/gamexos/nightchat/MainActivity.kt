@@ -17,6 +17,11 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Email
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Call
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -59,8 +64,9 @@ class MainActivity : ComponentActivity() {
    var sapphire by remember { mutableStateOf(true) }
    var attachments by remember { mutableStateOf(false) }
    val accent = if (sapphire) Color(0xFF9BAEFF) else Color(0xFFD0AAFF)
-   MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color(0xFF10162B), surface = Color(0xFF202A46))) {
-    Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10162B), Color(0xFF252044)))).padding(16.dp)) {
+   MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color(0xFF10162B), surface = Color(0xFF202A46), onSurface = Color(0xFFF2F4FF), onBackground = Color(0xFFF2F4FF))) {
+    CompositionLocalProvider(LocalContentColor provides Color(0xFFF2F4FF)) {
+    Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().background(Brush.verticalGradient(listOf(Color(0xFF10162B), Color(0xFF252044)))).padding(16.dp)) {
      Text("NightChat", style = MaterialTheme.typography.headlineLarge)
      Text("Experimental • No end-to-end encryption", color = accent)
      if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
@@ -88,7 +94,7 @@ class MainActivity : ComponentActivity() {
        preview = true
        tab = "Chats"
       } }, enabled = !busy && email.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
-      OutlinedButton({ preview = true }) { Text("Explore interface") }
+      OutlinedButton({ preview = true }, enabled = !busy) { Text("Explore interface") }
      } else {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
        Text(tab, style = MaterialTheme.typography.headlineMedium)
@@ -176,12 +182,13 @@ class MainActivity : ComponentActivity() {
       }
       NavigationBar(containerColor = Color(0xFF202A46)) {
        listOf("Chats", "Contacts", "Calls", "Settings").forEach { item ->
-        NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Text(item.take(1)) }, label = { Text(item) })
+        NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(when(item) { "Chats" -> Icons.Filled.Email; "Contacts" -> Icons.Filled.Person; "Calls" -> Icons.Filled.Call; else -> Icons.Filled.Settings }, contentDescription = item) }, label = { Text(item) })
        }
       }
      }
     }
    }
   }
+ }
  }
 }
