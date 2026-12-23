@@ -13,6 +13,7 @@ public final class MainActivity extends Activity {
  private LinearLayout root, tasks, chatRows;
  private ScrollView chatScroll;
  private Button connect;
+ private EditText search;
  private TelegramSession session;
  private TextView heading, body, brand;
  private Button importTheme, resetTheme;
@@ -32,10 +33,11 @@ public final class MainActivity extends Activity {
  brand=new TextView(this);brand.setText("NIGHTGRAM");brand.setTextSize(25);brand.setTextColor(Color.WHITE);brand.setTypeface(null,Typeface.BOLD);root.addView(brand);
  heading=new TextView(this);heading.setTextSize(22);heading.setTextColor(Color.WHITE);heading.setPadding(0,dp(24),0,dp(12));root.addView(heading);
  body=new TextView(this);body.setTextColor(Color.LTGRAY);body.setTextSize(16);root.addView(body,new LinearLayout.LayoutParams(-1,-2));
+ search=new EditText(this);search.setSingleLine(true);search.setHint("Search loaded chats");search.setSaveEnabled(false);root.addView(search);search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){if(session!=null)session.search(s.toString());}public void afterTextChanged(android.text.Editable e){}});
  chatScroll=new ScrollView(this);chatRows=new LinearLayout(this);chatRows.setOrientation(1);chatScroll.addView(chatRows);root.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
  importTheme=new Button(this);importTheme.setText("Import .attheme");root.addView(importTheme);importTheme.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,42);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"No file picker available",Toast.LENGTH_SHORT).show();}});
  resetTheme=new Button(this);resetTheme.setText("Reset imported theme");root.addView(resetTheme);resetTheme.setOnClickListener(v->{android.content.SharedPreferences.Editor e=getPreferences(0).edit();for(String k:Attheme.KEYS)e.remove("theme."+k);e.apply();render();});
- connect=new Button(this);connect.setText("Connect Telegram");root.addView(connect);connect.setOnClickListener(v->{if(session==null)session=new TelegramSession(this,body,chatRows,connect);session.start();});
+ connect=new Button(this);connect.setText("Connect Telegram");root.addView(connect);connect.setOnClickListener(v->{if(session==null)session=new TelegramSession(this,body,chatRows,connect);session.search(search.getText().toString());session.start();});
  tasks=new LinearLayout(this);tasks.setGravity(Gravity.CENTER);root.addView(tasks,new LinearLayout.LayoutParams(-1,-2));
  setContentView(root);render();
  }
@@ -43,7 +45,7 @@ public final class MainActivity extends Activity {
  private void render(){
  root.setBackgroundColor(color("windowBackgroundWhite",Color.parseColor(sapphire?"#101C36":"#111111")));
  brand.setTextColor(color("actionBarDefaultTitle",Color.WHITE));brand.setBackgroundColor(color("actionBarDefault",Color.TRANSPARENT));heading.setTextColor(color("windowBackgroundWhiteBlackText",Color.WHITE));body.setTextColor(color("windowBackgroundWhiteGrayText",Color.LTGRAY));importTheme.setVisibility(selected==3?android.view.View.VISIBLE:android.view.View.GONE);resetTheme.setVisibility(selected==3?android.view.View.VISIBLE:android.view.View.GONE);
- heading.setText(labels[selected]);
+ heading.setText(labels[selected]);search.setVisibility(selected==0?android.view.View.VISIBLE:android.view.View.GONE);search.setTextColor(body.getCurrentTextColor());search.setHintTextColor(body.getCurrentTextColor());
  connect.setVisibility(selected==0?android.view.View.VISIBLE:android.view.View.GONE);
  String[] details={"Telegram transport is not connected yet. No conversations have been loaded.","Calling requires the Telegram transport integration.","Contacts will appear after authenticated Telegram synchronization.","Tap here to switch between Sapphire and monochrome.","Tap here to open NightX Cloud in your browser. Telegram and Cloud accounts remain separate."};
  body.setText(details[selected]);chatRows.removeAllViews();if(session!=null)session.setVisible(selected==0);body.setOnClickListener(null);body.setClickable(false);
