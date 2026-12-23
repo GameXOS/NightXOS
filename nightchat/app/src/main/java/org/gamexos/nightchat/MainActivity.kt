@@ -76,7 +76,10 @@ class MainActivity : ComponentActivity() {
    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color(0xFF10162B), surface = Color(0xFF202A46), onSurface = Color(0xFFF2F4FF), onBackground = Color(0xFFF2F4FF))) {
     CompositionLocalProvider(LocalContentColor provides Color(0xFFF2F4FF)) {
     Column(Modifier.fillMaxSize().systemBarsPadding().imePadding().background(Brush.verticalGradient(listOf(Color(0xFF10162B), Color(0xFF252044)))).padding(16.dp)) {
-     Text("NightChat", style = MaterialTheme.typography.headlineLarge)
+     Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+      androidx.compose.foundation.Image(painter = androidx.compose.ui.res.painterResource(R.drawable.nightchat_logo), contentDescription = "NightChat logo", modifier = Modifier.size(48.dp))
+      Text("NightChat", style = MaterialTheme.typography.headlineLarge)
+     }
      Text("Experimental • No end-to-end encryption", color = accent)
      if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
      Spacer(Modifier.height(20.dp))
