@@ -31,7 +31,7 @@ function authMode(mode){passwordVisibility(false);activeAuthMode=mode;$('switchH
 $('switchAuth').onclick=()=>authMode(activeAuthMode==='login'?'signup':'login');
 $('loginTab').onclick=()=>authMode('login');$('signupTab').onclick=()=>authMode('signup');authMode('login');
 bind('signup',async()=>{await accounts().register($('email').value,$('password').value);$('password').value='';passwordVisibility(false);$('accountState').textContent='Check email for confirmation code';authMode('confirm');});
-bind('login',async()=>{await accounts().login($('email').value,$('password').value);$('password').value='';passwordVisibility(false);$('accountState').textContent='Signed in. Verify your authenticator to access Cloud.';const a=check(await api().auth.mfa.getAuthenticatorAssuranceLevel());if(a.currentLevel==='aal2')await openConsole();else window.dispatchEvent(new Event('nightx-mfa-required'));});
+bind('login',async()=>{await accounts().login($('email').value,$('password').value);$('password').value='';passwordVisibility(false);$('accountState').textContent='Signed in. Verify your authenticator to access Cloud.';const a=check(await api().auth.mfa.getAuthenticatorAssuranceLevel());if(a.currentLevel==='aal2')await openConsole();else await prepareMfa();});
 const confirmButton=$('confirmEmail');
 confirmButton.disabled=false;
 $('confirmationStatus').dataset.state='ready';
@@ -47,7 +47,7 @@ confirmButton.addEventListener('click',async()=>{
  $('emailCode').value='';notice.dataset.state='success';
  const message=route==='login'?msg('Email verified. Sign in with your password.','E-posta doğrulandı. Parolanızla giriş yapın.'):route==='mfa'?msg('Email verified. Complete authenticator verification.','E-posta doğrulandı. İki aşamalı doğrulamayı tamamlayın.'):msg('Email verified. Cloud access ready.','E-posta doğrulandı. Bulut erişimi hazır.');
  if(route==='login')authMode('login');notice.textContent=message;$('accountState').textContent=message;$('status').textContent=message;
- if(route==='ready')await openConsole();else if(route==='mfa'){ $('securityNotice').textContent=message;window.dispatchEvent(new Event('nightx-mfa-required')); }
+ if(route==='ready')await openConsole();else if(route==='mfa'){ await prepareMfa(); }
  }catch(e){notice.dataset.state='error';notice.textContent=msg('Verification failed: ','Doğrulama başarısız: ')+(e.message||msg('Unknown error','Bilinmeyen hata'));$('status').textContent=notice.textContent;}
  finally{clearTimeout(timer);confirmButton.disabled=false;confirmButton.removeAttribute('aria-busy');}
 });
@@ -55,9 +55,30 @@ bind('resetPassword',async()=>{await accounts().reset($('email').value);$('accou
 bind('recoverPassword',async()=>{await accounts().recover($('email').value,$('emailCode').value,$('password').value);$('emailCode').value='';$('password').value='';passwordVisibility(false);$('accountState').textContent='Password updated';authMode('login');});
 bind('logout',async()=>{await accounts().logout();$('personalConsole').hidden=true;$('consoleIdentity').textContent='';window.dispatchEvent(new Event('nightx-connected'));$('backupPassphrase').value='';$('encryptedFile').value='';selectedDevice=null;$('activeDevice').textContent='No device selected';snapshot=null;$('autoSync').checked=false;$('syncRevision').textContent='Fetch cloud revision first.';$('backups').replaceChildren();clearPreview();$('gallery').replaceChildren();$('albumSelect').replaceChildren(new Option('All photos / no album',''));$('photoFiles').value='';$('photoConsent').checked=false;currentFolder='';$('folderLocation').textContent='/';$('folders').replaceChildren();$('accountState').textContent='Signed out';authMode('login');$('password').value='';passwordVisibility(false);$('emailCode').value='';for(const id of ['items','devices','factorInfo'])$(id).replaceChildren();for(const id of ['factor','otp','settings','file'])$(id).value='';});
 $('consoleLogout').onclick=()=>$('logout').click();
-bind('enroll',async()=>{await signedIn();const d=check(await api().auth.mfa.enroll({factorType:'totp',friendlyName:'NightX Cloud'}));$('factor').value=d.id;$('factorInfo').textContent='Enter this secret in your authenticator, then verify: '+d.totp.secret;});
-bind('factors',async()=>{const d=check(await api().auth.mfa.listFactors());$('factorInfo').textContent=d.all.map(f=>f.id+' '+f.status).join('\n');});
-bind('verify',async()=>{check(await api().auth.mfa.challengeAndVerify({factorId:$('factor').value,code:$('otp').value}));$('otp').value='';$('factorInfo').textContent='Authenticator verified';await openConsole();});
+async function prepareMfa(){
+ await signedIn();
+ window.dispatchEvent(new Event('nightx-mfa-required'));
+ const d=check(await api().auth.mfa.listFactors());
+ const verified=d.totp.find(f=>f.status==='verified');
+ $('factorInfo').replaceChildren();$('otp').value='';
+ if(verified){$('factor').value=verified.id;$('securityNotice').textContent='Enter the code from your existing authenticator.';$('enroll').disabled=true;return;}
+ $('factor').value='';$('enroll').disabled=false;
+ $('securityNotice').textContent='First-time setup: select Set up authenticator, scan the QR code, then enter the six-digit code.';
+}
+bind('enroll',async()=>{
+ await signedIn();
+ const factors=check(await api().auth.mfa.listFactors());
+ if(factors.totp.some(f=>f.status==='verified')){await prepareMfa();return;}
+ for(const f of factors.all.filter(f=>f.factor_type==='totp'&&f.status==='unverified'))check(await api().auth.mfa.unenroll({factorId:f.id}));
+ const d=check(await api().auth.mfa.enroll({factorType:'totp',friendlyName:'NightX Cloud'}));
+ $('factor').value=d.id;
+ const panel=$('factorInfo');panel.replaceChildren();
+ const qr=d.totp.qr_code;
+ if(typeof qr==='string'&&qr.startsWith('data:image/svg+xml;')){const img=document.createElement('img');img.src=qr;img.alt='Scan with your authenticator';img.width=200;img.height=200;panel.append(img);}
+ panel.append(document.createTextNode('\nManual setup key: '+d.totp.secret+'\nEnter the six-digit code from your authenticator.'));
+});
+bind('factors',prepareMfa);
+bind('verify',async()=>{if(!/^[0-9]{6}$/.test($('otp').value)||!$('factor').value)throw Error('Set up your authenticator first and enter six digits.');check(await api().auth.mfa.challengeAndVerify({factorId:$('factor').value,code:$('otp').value}));$('otp').value='';$('factorInfo').textContent='Authenticator verified';await openConsole();});
 async function put(file,kind,album=null,refreshAfter=true){const u=await user();if(!file||file.size>52428800)throw Error('Select a file up to 50 MiB');if(kind==='photo')validatePhoto(file);if(kind==='backup')await restoreBackup(await file.text());const folder=kind==='drive'?currentFolder:null;const path=u.id+'/'+crypto.randomUUID()+'/'+(file.name.replace(/[^a-zA-Z0-9._-]/g,'_')||'file');const storage=api().storage.from('nightx-private');check(await storage.upload(path,file,{upsert:false}));try{check(await api().from('nightx_items').insert({kind,object_path:path,folder_path:folder||null,album_id:album}));}catch(e){await storage.remove([path]);throw e}if(refreshAfter)await refresh();}
 bind('upload',()=>put($('file').files[0],$('kind').value));
 bind('backup',async()=>{const b=await createBackup(JSON.parse($('settings').value));await put(new File([JSON.stringify(b)],'launcher-settings.json',{type:'application/json'}),'backup',null,false);await refreshBackups()});
