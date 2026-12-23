@@ -8,14 +8,20 @@ import java.util.*;
 final class TelegramSession {
  private final Activity activity;
  private final TextView body;
+ private final LinearLayout rows;
+ private final Button connect;
+ private boolean visible=true;
+ private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
+ void setVisible(boolean v){visible=v;if(v)refresh();}
+ private android.graphics.drawable.GradientDrawable bg(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  private Client client;
  private TdApi.AuthorizationState state;
  private AlertDialog dialog;
  private String status="Connecting to Telegram…";
  private final TreeMap<Long,String> titles=new TreeMap<>();
- TelegramSession(Activity a,TextView b){activity=a;body=b;}
+ TelegramSession(Activity a,TextView b,LinearLayout list,Button button){activity=a;body=b;rows=list;connect=button;}
  void start(){
-  if(client!=null){if(state instanceof TdApi.AuthorizationStateReady)chooseChat();else showState();return;}
+  if(client!=null){if(state instanceof TdApi.AuthorizationStateReady)load();else showState();return;}
   if(BuildConfig.TELEGRAM_ID<=0||BuildConfig.TELEGRAM_HASH.length()!=32){body.setText("Telegram API configuration missing");return;}
   try{
    Client.execute(new TdApi.SetLogVerbosityLevel(0));
@@ -23,7 +29,7 @@ final class TelegramSession {
    refresh();
   }catch(Client.ExecutionException|RuntimeException|LinkageError e){body.setText("TDLib initialization failed");}
  }
- void refresh(){body.setText(status);}
+ void refresh(){if(!visible)return;boolean ready=state instanceof TdApi.AuthorizationStateReady;connect.setText(ready?"Refresh chats":"Connect Telegram");body.setText(ready&&!titles.isEmpty()?"Your chats":status);rows.removeAllViews();if(!ready)return;for(Map.Entry<Long,String> entry:titles.entrySet()){long id=entry.getKey();String name=entry.getValue();LinearLayout row=new LinearLayout(activity);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(8),dp(8),dp(8));TextView avatar=new TextView(activity);avatar.setGravity(android.view.Gravity.CENTER);avatar.setTextColor(-1);avatar.setTextSize(20);avatar.setText(name.isEmpty()?"?":new String(Character.toChars(name.codePointAt(0))));avatar.setBackground(bg(0xff3858a8,28));row.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView label=new TextView(activity);label.setText(name);label.setTextColor(body.getCurrentTextColor());label.setTextSize(17);label.setPadding(dp(12),0,0,0);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));row.setOnClickListener(v->openChat(id,name));rows.addView(row);}}
  private void send(TdApi.Function<?> request){
   client.send(request,result->{if(result instanceof TdApi.Error)activity.runOnUiThread(()->{status="Telegram request failed ("+((TdApi.Error)result).code+"). Tap Connect Telegram to retry.";refresh();});});
  }
@@ -62,7 +68,7 @@ final class TelegramSession {
  private void openChat(long id,String name){
   if(!(state instanceof TdApi.AuthorizationStateReady)||activity.isFinishing())return;
   LinearLayout panel=new LinearLayout(activity);panel.setOrientation(1);panel.setPadding(24,16,24,16);
-  ScrollView scroll=new ScrollView(activity);TextView history=new TextView(activity);history.setTextIsSelectable(true);scroll.addView(history);
+  ScrollView scroll=new ScrollView(activity);LinearLayout history=new LinearLayout(activity);history.setOrientation(1);scroll.addView(history);
   panel.addView(scroll,new LinearLayout.LayoutParams(-1,(int)(300*activity.getResources().getDisplayMetrics().density)));
   EditText draft=new EditText(activity);draft.setHint("Write a message");draft.setSaveEnabled(false);panel.addView(draft);
   Button sendButton=new Button(activity);sendButton.setText("Send");panel.addView(sendButton);
@@ -73,11 +79,11 @@ final class TelegramSession {
    if(!(state instanceof TdApi.AuthorizationStateReady)||!chatDialog.isShowing())return;
    client.send(new TdApi.GetChatHistory(id,0,0,50,false),o->activity.runOnUiThread(()->{
     if(!chatDialog.isShowing()||!(state instanceof TdApi.AuthorizationStateReady))return;
-    if(!(o instanceof TdApi.Messages)){history.setText("Unable to load messages");return;}
+    if(!(o instanceof TdApi.Messages)){history.removeAllViews();TextView error=new TextView(activity);error.setText("Unable to load messages");history.addView(error);return;}
     TdApi.Message[] messages=((TdApi.Messages)o).messages;
-    StringBuilder text=new StringBuilder();
-    for(int i=messages.length-1;i>=0;i--){TdApi.Message m=messages[i];if(m==null)continue;text.append(m.isOutgoing?"You: ":"Received: ");text.append(m.content instanceof TdApi.MessageText?((TdApi.MessageText)m.content).text.text:"[Non-text message]").append("\n\n");}
-    history.setText(text.length()==0?"No messages":text.toString());scroll.post(()->scroll.fullScroll(android.view.View.FOCUS_DOWN));
+    history.removeAllViews();
+    for(int i=messages.length-1;i>=0;i--){TdApi.Message m=messages[i];if(m==null)continue;TextView bubble=new TextView(activity);bubble.setText(m.content instanceof TdApi.MessageText?((TdApi.MessageText)m.content).text.text:"[Non-text message]");bubble.setTextColor(-1);bubble.setTextIsSelectable(true);bubble.setPadding(dp(12),dp(9),dp(12),dp(9));bubble.setMaxWidth(dp(240));bubble.setBackground(bg(m.isOutgoing?0xff3858a8:0xff333333,16));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.gravity=m.isOutgoing?android.view.Gravity.END:android.view.Gravity.START;bp.setMargins(0,dp(4),0,dp(4));history.addView(bubble,bp);}
+    if(messages.length==0){TextView empty=new TextView(activity);empty.setText("No messages");history.addView(empty);}scroll.post(()->scroll.fullScroll(android.view.View.FOCUS_DOWN));
    }));
   };
   reload.setOnClickListener(v->fetch.run());
