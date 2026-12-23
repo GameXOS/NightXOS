@@ -20,12 +20,23 @@ class MainActivity : ComponentActivity() {
    var tab by remember { mutableStateOf("Chats") }
    var preview by remember { mutableStateOf(false) }
    var sapphire by remember { mutableStateOf(true) }
+   var attachments by remember { mutableStateOf(false) }
    val accent = if (sapphire) Color(0xFF9BAEFF) else Color(0xFFD0AAFF)
    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color(0xFF10162B), surface = Color(0xFF202A46))) {
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10162B), Color(0xFF252044)))).padding(16.dp)) {
      Text("NightChat", style = MaterialTheme.typography.headlineLarge)
      Text("Experimental • UI preview", color = accent)
      Spacer(Modifier.height(20.dp))
+     if (attachments) {
+      AlertDialog(onDismissRequest = { attachments = false }, title = { Text("Attachments") }, text = {
+       Column {
+        Text("Media upload is not connected yet.")
+        listOf("Photos", "Videos", "Documents", "Audio").forEach { kind ->
+         OutlinedButton({}, enabled = false) { Text(kind) }
+        }
+       }
+      }, confirmButton = { TextButton({ attachments = false }) { Text("Close") } })
+     }
      if (!preview) {
       Text("NightID", style = MaterialTheme.typography.headlineMedium)
       Text("Account access is not available yet.")
@@ -55,15 +66,31 @@ class MainActivity : ComponentActivity() {
          }
          Spacer(Modifier.weight(1f))
          Row {
-          OutlinedButton({}, enabled = false) { Text("+") }
+          OutlinedButton({ attachments = true }) { Text("+") }
           OutlinedTextField("", {}, enabled = false, label = { Text("Message") }, modifier = Modifier.weight(1f))
           Button({}, enabled = false) { Text("Send") }
          }
         }
-        "Contacts" -> Text("Accepted contacts will appear here after sign-in.")
+        "Contacts" -> {
+         Text("Accepted contacts will appear here after sign-in.")
+         OutlinedButton({}, enabled = false) { Text("Add contact") }
+        }
+        "Profile" -> {
+         Text("NightID profile")
+         Text("No connected account")
+         OutlinedButton({}, enabled = false) { Text("Edit profile") }
+        }
+        "Privacy" -> {
+         Text("Contact requests require approval.")
+         Text("Blocking and reporting will be available after sign-in.")
+         Text("End-to-end encryption is not implemented.")
+         OutlinedButton({}, enabled = false) { Text("Blocked accounts") }
+        }
         "Calls" -> Text("Voice and video calls are not implemented.")
         "Settings" -> {
          Text("Appearance")
+         OutlinedButton({ tab = "Profile" }) { Text("Profile") }
+         OutlinedButton({ tab = "Privacy" }) { Text("Privacy and safety") }
          Row { Text("Sapphire"); Switch(sapphire, { sapphire = it }) }
          Text("Private by default. Blocking and reporting require a connected account.")
          OutlinedButton({ preview = false }) { Text("Return to NightID") }
