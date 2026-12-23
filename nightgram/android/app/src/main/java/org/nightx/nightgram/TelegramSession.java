@@ -15,7 +15,7 @@ final class TelegramSession {
  private final TreeMap<Long,String> titles=new TreeMap<>();
  TelegramSession(Activity a,TextView b){activity=a;body=b;}
  void start(){
-  if(client!=null){showState();return;}
+  if(client!=null){if(state instanceof TdApi.AuthorizationStateReady)chooseChat();else showState();return;}
   if(BuildConfig.TELEGRAM_ID<=0||BuildConfig.TELEGRAM_HASH.length()!=32){body.setText("Telegram API configuration missing");return;}
   try{
    Client.execute(new TdApi.SetLogVerbosityLevel(0));
@@ -52,12 +52,55 @@ final class TelegramSession {
   EditText input=new EditText(activity);input.setHint(hint);input.setInputType(type);input.setSingleLine(true);input.setSaveEnabled(false);
   dialog=new AlertDialog.Builder(activity).setTitle(title).setView(input).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{String v=input.getText().toString();input.setText("");if(!v.isEmpty())submit.accept(v);}).create();dialog.getWindow();dialog.show();dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
  }
+ private void chooseChat(){
+  if(!(state instanceof TdApi.AuthorizationStateReady))return;
+  if(titles.isEmpty()){load();return;}
+  Long[] ids=titles.keySet().toArray(new Long[0]);
+  String[] names=titles.values().toArray(new String[0]);
+  new AlertDialog.Builder(activity).setTitle("Select chat").setItems(names,(d,w)->openChat(ids[w],names[w])).setNegativeButton("Cancel",null).show();
+ }
+ private void openChat(long id,String name){
+  if(!(state instanceof TdApi.AuthorizationStateReady)||activity.isFinishing())return;
+  LinearLayout panel=new LinearLayout(activity);panel.setOrientation(1);panel.setPadding(24,16,24,16);
+  ScrollView scroll=new ScrollView(activity);TextView history=new TextView(activity);history.setTextIsSelectable(true);scroll.addView(history);
+  panel.addView(scroll,new LinearLayout.LayoutParams(-1,(int)(300*activity.getResources().getDisplayMetrics().density)));
+  EditText draft=new EditText(activity);draft.setHint("Write a message");draft.setSaveEnabled(false);panel.addView(draft);
+  Button sendButton=new Button(activity);sendButton.setText("Send");panel.addView(sendButton);
+  Button reload=new Button(activity);reload.setText("Refresh messages");panel.addView(reload);
+  AlertDialog chatDialog=new AlertDialog.Builder(activity).setTitle(name).setView(panel).setNegativeButton("Close",null).create();
+  chatDialog.show();chatDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+  Runnable fetch=()->{
+   if(!(state instanceof TdApi.AuthorizationStateReady)||!chatDialog.isShowing())return;
+   client.send(new TdApi.GetChatHistory(id,0,0,50,false),o->activity.runOnUiThread(()->{
+    if(!chatDialog.isShowing()||!(state instanceof TdApi.AuthorizationStateReady))return;
+    if(!(o instanceof TdApi.Messages)){history.setText("Unable to load messages");return;}
+    TdApi.Message[] messages=((TdApi.Messages)o).messages;
+    StringBuilder text=new StringBuilder();
+    for(int i=messages.length-1;i>=0;i--){TdApi.Message m=messages[i];if(m==null)continue;text.append(m.isOutgoing?"You: ":"Received: ");text.append(m.content instanceof TdApi.MessageText?((TdApi.MessageText)m.content).text.text:"[Non-text message]").append("\n\n");}
+    history.setText(text.length()==0?"No messages":text.toString());scroll.post(()->scroll.fullScroll(android.view.View.FOCUS_DOWN));
+   }));
+  };
+  reload.setOnClickListener(v->fetch.run());
+  sendButton.setOnClickListener(v->{
+   if(!(state instanceof TdApi.AuthorizationStateReady))return;
+   String value=draft.getText().toString();if(value.trim().isEmpty())return;
+   sendButton.setEnabled(false);
+   TdApi.InputMessageText content=new TdApi.InputMessageText(new TdApi.FormattedText(value,new TdApi.TextEntity[0]),null,true);
+   client.send(new TdApi.SendMessage(id,null,null,null,null,content),o->activity.runOnUiThread(()->{
+    if(!chatDialog.isShowing())return;
+    sendButton.setEnabled(true);
+    if(o instanceof TdApi.Message){if(draft.getText().toString().equals(value))draft.setText("");Toast.makeText(activity,"Message submitted",Toast.LENGTH_SHORT).show();fetch.run();}
+    else Toast.makeText(activity,"Message not sent",Toast.LENGTH_SHORT).show();
+   }));
+  });
+  fetch.run();
+ }
  private void load(){
   client.send(new TdApi.LoadChats(new TdApi.ChatListMain(),30),r->client.send(new TdApi.GetChats(new TdApi.ChatListMain(),30),o->{
    if(!(o instanceof TdApi.Chats)){activity.runOnUiThread(()->{status="Could not load chats. Tap Connect Telegram to retry.";refresh();});return;}
    long[] ids=((TdApi.Chats)o).chatIds;
    activity.runOnUiThread(()->{titles.clear();status=ids.length==0?"No chats loaded":"Loading chat titles…";refresh();});
-   for(long id:ids)client.send(new TdApi.GetChat(id),c->{if(c instanceof TdApi.Chat){TdApi.Chat chat=(TdApi.Chat)c;activity.runOnUiThread(()->{titles.put(chat.id,chat.title);status=android.text.TextUtils.join("\n\n",titles.values());refresh();});}});
+   for(long id:ids)client.send(new TdApi.GetChat(id),c->{if(c instanceof TdApi.Chat){TdApi.Chat chat=(TdApi.Chat)c;activity.runOnUiThread(()->{titles.put(chat.id,chat.title);status=android.text.TextUtils.join("\n\n",titles.values())+"\n\nTap Connect Telegram to select a chat.";refresh();});}});
   }));
  }
 }
