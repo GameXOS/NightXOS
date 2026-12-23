@@ -6,6 +6,7 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+  actions: read
 jobs:
   build:
     runs-on: windows-latest
@@ -28,17 +29,35 @@ jobs:
           if (-not [int]::TryParse($env:TELEGRAM_API_ID, [ref]$id) -or $id -le 0) { throw "Telegram API ID missing or invalid" }
           if ($env:TELEGRAM_API_HASH.Length -ne 32 -or $env:TELEGRAM_API_HASH -match '[^0-9a-fA-F]') { throw "Telegram API hash missing or invalid" }
           Write-Output "Telegram API configuration format validated"
-      - name: Build UI foundation
+      - uses: actions/download-artifact@v4
+        with:
+          name: NightGram-TDLib-build-verification
+          run-id: 51252187079
+          github-token: ${{ github.token }}
+          path: nightgram/android/app/tdlib
+      - name: Verify pinned native package
+        shell: pwsh
+        run: |
+          $base = "nightgram/android/app/tdlib"
+          $pin = (Get-Content nightgram/tdlib.lock | Where-Object { $_.StartsWith("commit=") }).Substring(7)
+          if ((Get-Content "$base/UPSTREAM-COMMIT.txt" -Raw).Trim() -ne $pin) { throw "TDLib pin mismatch" }
+          foreach ($abi in @("arm64-v8a","x86_64")) {
+            if (-not (Test-Path "$base/libs/$abi/libtdjni.so")) { throw "Missing JNI library" }
+          }
+          if (-not (Test-Path "$base/java/org/drinkless/tdlib/TdApi.java")) { throw "Missing Java API" }
+          New-Item -ItemType Directory -Force "$base/notices"
+          Copy-Item "$base/TDLIB-LICENSE.txt" "$base/notices/"
+      - name: Build TDLib packaged APK
         working-directory: nightgram/android
         run: gradle :app:assembleDebug --no-daemon
       - name: Stage APK
         shell: pwsh
         run: |
           New-Item -ItemType Directory -Force out
-          Copy-Item nightgram/android/app/build/outputs/apk/debug/app-debug.apk out/NightGram-UI-Experimental.apk
-          Get-FileHash out/NightGram-UI-Experimental.apk -Algorithm SHA256
+          Copy-Item nightgram/android/app/build/outputs/apk/debug/app-debug.apk out/NightGram-TDLib-Experimental.apk
+          Get-FileHash out/NightGram-TDLib-Experimental.apk -Algorithm SHA256
       - uses: actions/upload-artifact@v4
         with:
-          name: NightGram-UI-Experimental
-          path: out/NightGram-UI-Experimental.apk
+          name: NightGram-TDLib-Experimental
+          path: out/NightGram-TDLib-Experimental.apk
           if-no-files-found: error
