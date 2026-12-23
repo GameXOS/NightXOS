@@ -48,8 +48,11 @@ jobs:
           New-Item -ItemType Directory -Force "$base/notices"
           Copy-Item "$base/TDLIB-LICENSE.txt" "$base/notices/"
       - name: Build TDLib packaged APK
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         working-directory: nightgram/android
-        run: gradle :app:assembleDebug --no-daemon
+        run: gradle :app:assembleDebug --no-daemon --no-build-cache
       - name: Stage APK
         shell: pwsh
         run: |
