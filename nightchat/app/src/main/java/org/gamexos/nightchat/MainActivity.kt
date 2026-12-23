@@ -34,6 +34,13 @@ class MainActivity : ComponentActivity() {
    val scope = rememberCoroutineScope()
    var email by remember { mutableStateOf("") }
    var otpSent by remember { mutableStateOf(false) }
+   var createAccount by remember { mutableStateOf(false) }
+   var resendUntil by remember { mutableStateOf(0L) }
+   var clock by remember { mutableStateOf(android.os.SystemClock.elapsedRealtime()) }
+   LaunchedEffect(Unit) {
+    while (true) { clock = android.os.SystemClock.elapsedRealtime(); delay(1000) }
+   }
+   val resendSeconds = ((resendUntil - clock + 999) / 1000).coerceAtLeast(0)
    var otp by remember { mutableStateOf("") }
    var connected by remember { mutableStateOf(false) }
    var busy by remember { mutableStateOf(false) }
@@ -85,13 +92,18 @@ class MainActivity : ComponentActivity() {
      }
      if (!preview) {
       Text("NightID", style = MaterialTheme.typography.headlineMedium)
-      Text("Sign in with an existing NightID account.")
+      Text(if (createAccount) "Create a NightID account" else "Sign in with an existing NightID account.")
+      if (!otpSent) Row {
+       TextButton({ createAccount = false }, enabled = !busy && createAccount) { Text("Sign in") }
+       TextButton({ createAccount = true }, enabled = !busy && !createAccount) { Text("Create account") }
+      }
       OutlinedTextField(email, { email = it }, enabled = !busy && !otpSent, label = { Text("Email") })
       if (!otpSent) {
        Button({ runRequest {
-        withContext(Dispatchers.IO) { api.requestCode(email.trim()) }
+        withContext(Dispatchers.IO) { api.requestCode(email.trim(), createAccount) }
+        resendUntil = android.os.SystemClock.elapsedRealtime() + 60000
         otpSent = true
-       } }, enabled = !busy && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) { Text("Send verification code") }
+       } }, enabled = !busy && resendSeconds == 0L && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) { Text("Send verification code") }
       } else {
        Text("Check your email for your six-digit code.")
        OutlinedTextField(otp, { otp = it.filter { ch -> ch in '0'..'9' }.take(6) }, enabled = !busy, label = { Text("6-digit code") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation())
@@ -105,6 +117,11 @@ class MainActivity : ComponentActivity() {
         val data = withContext(Dispatchers.IO) { api.contacts() }
         contacts = (0 until data.length()).map { data.getJSONObject(it) }
        } }, enabled = !busy && otp.length == 6) { Text("Verify and sign in") }
+       OutlinedButton({ runRequest {
+        withContext(Dispatchers.IO) { api.requestCode(email.trim(), createAccount) }
+        otp = ""
+        resendUntil = android.os.SystemClock.elapsedRealtime() + 60000
+       } }, enabled = !busy && resendSeconds == 0L) { Text(if (resendSeconds > 0) "Resend in ${resendSeconds}s" else "Resend code") }
        OutlinedButton({ otp = ""; otpSent = false }, enabled = !busy) { Text("Change email") }
       }
       OutlinedButton({ preview = true }, enabled = !busy) { Text("Explore interface") }
