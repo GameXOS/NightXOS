@@ -2,8 +2,16 @@ plugins { id 'com.android.application' version '8.7.3' }
 android {
  namespace 'org.nightx.nightgram'
  compileSdk 35
+ buildFeatures { buildConfig true }
+ defaultConfig {
+   def id = System.getenv('TELEGRAM_API_ID') ?: '0'
+   def hash = System.getenv('TELEGRAM_API_HASH') ?: ''
+   if (!(id ==~ /[0-9]+/) || !(hash ==~ /[0-9a-fA-F]*/)) throw new GradleException('Invalid API configuration')
+   buildConfigField 'int', 'TELEGRAM_ID', id
+   buildConfigField 'String', 'TELEGRAM_HASH', '"' + hash + '"'
+ }
  sourceSets { main { java.srcDir 'tdlib/java'; jniLibs.srcDir 'tdlib/libs'; resources.srcDir 'tdlib/notices' } }
- defaultConfig { applicationId 'org.nightx.nightgram'; minSdk 26; targetSdk 35; versionCode 1; versionName '1.0-experimental' }
+ defaultConfig { applicationId 'org.nightx.nightgram'; minSdk 26; targetSdk 35; versionCode 2; versionName '1.1-experimental' }
 }
 
 dependencies { implementation 'androidx.annotation:annotation:1.9.1' }
