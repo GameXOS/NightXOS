@@ -1,6 +1,14 @@
 package org.gamexos.nightchat
 
 import android.os.Bundle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.delay
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import org.json.JSONObject
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -17,6 +25,35 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   setContent {
+   val api = remember { NightApi() }
+   val scope = rememberCoroutineScope()
+   var email by remember { mutableStateOf("") }
+   var password by remember { mutableStateOf("") }
+   var connected by remember { mutableStateOf(false) }
+   var busy by remember { mutableStateOf(false) }
+   var error by remember { mutableStateOf("") }
+   var contacts by remember { mutableStateOf(emptyList<JSONObject>()) }
+   var messages by remember { mutableStateOf(emptyList<JSONObject>()) }
+   var selected by remember { mutableStateOf("") }
+   var draft by remember { mutableStateOf("") }
+   fun runRequest(action: suspend () -> Unit) {
+    if (busy) return
+    busy = true
+    error = ""
+    scope.launch {
+     try { action() } catch (e: Exception) { error = "Request failed. Check connection or sign in again." } finally { busy = false }
+    }
+   }
+   LaunchedEffect(connected, selected) {
+    while (connected && selected.isNotEmpty()) {
+     try {
+      val data = withContext(Dispatchers.IO) { api.messages(selected) }
+      messages = (0 until data.length()).map { data.getJSONObject(it) }.reversed()
+     } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+       catch (e: Exception) { error = "Message refresh failed." }
+     delay(5000)
+    }
+   }
    var tab by remember { mutableStateOf("Chats") }
    var preview by remember { mutableStateOf(false) }
    var sapphire by remember { mutableStateOf(true) }
@@ -25,7 +62,8 @@ class MainActivity : ComponentActivity() {
    MaterialTheme(colorScheme = darkColorScheme(primary = accent, background = Color(0xFF10162B), surface = Color(0xFF202A46))) {
     Column(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color(0xFF10162B), Color(0xFF252044)))).padding(16.dp)) {
      Text("NightChat", style = MaterialTheme.typography.headlineLarge)
-     Text("Experimental • UI preview", color = accent)
+     Text("Experimental • No end-to-end encryption", color = accent)
+     if (error.isNotEmpty()) Text(error, color = MaterialTheme.colorScheme.error)
      Spacer(Modifier.height(20.dp))
      if (attachments) {
       AlertDialog(onDismissRequest = { attachments = false }, title = { Text("Attachments") }, text = {
@@ -39,10 +77,17 @@ class MainActivity : ComponentActivity() {
      }
      if (!preview) {
       Text("NightID", style = MaterialTheme.typography.headlineMedium)
-      Text("Account access is not available yet.")
-      OutlinedTextField("", {}, enabled = false, label = { Text("Email") })
-      OutlinedTextField("", {}, enabled = false, label = { Text("Password") })
-      Button({}, enabled = false) { Text("Sign in") }
+      Text("Sign in with an existing NightID account.")
+      OutlinedTextField(email, { email = it }, enabled = !busy, label = { Text("Email") })
+      OutlinedTextField(password, { password = it }, enabled = !busy, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
+      Button({ runRequest {
+       val data = withContext(Dispatchers.IO) { api.signIn(email.trim(), password); api.contacts() }
+       password = ""
+       contacts = (0 until data.length()).map { data.getJSONObject(it) }
+       connected = true
+       preview = true
+       tab = "Chats"
+      } }, enabled = !busy && email.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
       OutlinedButton({ preview = true }) { Text("Explore interface") }
      } else {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -50,7 +95,17 @@ class MainActivity : ComponentActivity() {
        when(tab) {
         "Chats" -> {
          OutlinedTextField("", {}, enabled = false, label = { Text("Search chats") }, modifier = Modifier.fillMaxWidth())
-         Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFF303B60)) {
+         if (connected) {
+          OutlinedButton({ runRequest {
+           val data = withContext(Dispatchers.IO) { api.contacts() }
+           contacts = (0 until data.length()).map { data.getJSONObject(it) }
+          } }, enabled = !busy) { Text("Refresh contacts") }
+          if (contacts.isEmpty()) Text("No accepted contacts.")
+          contacts.forEach { contact ->
+           val other = if (contact.getString("sender_id") == api.userId) contact.getString("recipient_id") else contact.getString("sender_id")
+           OutlinedButton({ messages = emptyList(); selected = contact.getString("id"); tab = "Conversation" }) { Text("Contact " + other.take(8)) }
+          }
+         } else Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFF303B60)) {
           Column(Modifier.fillMaxWidth().padding(20.dp)) {
            Text("No connected account")
            Text("Real conversations will appear after NightID sign-in.")
@@ -59,6 +114,27 @@ class MainActivity : ComponentActivity() {
          }
         }
         "Conversation" -> {
+         if (connected && selected.isNotEmpty()) {
+          Text("Private contact • not E2EE")
+          Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+           messages.forEach { msg ->
+            val mine = msg.getString("sender_id") == api.userId
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (mine) Arrangement.End else Arrangement.Start) {
+             Surface(shape = RoundedCornerShape(20.dp), color = if (mine) Color(0xFF494477) else Color(0xFF303B60)) {
+              Text(msg.getString("body"), Modifier.padding(12.dp))
+             }
+            }
+           }
+          }
+          OutlinedTextField(draft, { if (it.length <= 2000) draft = it }, label = { Text("Message") }, modifier = Modifier.fillMaxWidth(), enabled = !busy)
+          Button({ runRequest {
+           val body = draft
+           withContext(Dispatchers.IO) { api.send(selected, body) }
+           draft = ""
+           val data = withContext(Dispatchers.IO) { api.messages(selected) }
+           messages = (0 until data.length()).map { data.getJSONObject(it) }.reversed()
+          } }, enabled = !busy && draft.isNotBlank()) { Text("Send") }
+         } else {
          Text("Conversation layout • no messages sent")
          Surface(shape = RoundedCornerShape(20.dp), color = Color(0xFF303B60)) { Text("Incoming message preview", Modifier.padding(16.dp)) }
          Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
@@ -69,6 +145,7 @@ class MainActivity : ComponentActivity() {
           OutlinedButton({ attachments = true }) { Text("+") }
           OutlinedTextField("", {}, enabled = false, label = { Text("Message") }, modifier = Modifier.weight(1f))
           Button({}, enabled = false) { Text("Send") }
+         }
          }
         }
         "Contacts" -> {
@@ -93,7 +170,7 @@ class MainActivity : ComponentActivity() {
          OutlinedButton({ tab = "Privacy" }) { Text("Privacy and safety") }
          Row { Text("Sapphire"); Switch(sapphire, { sapphire = it }) }
          Text("Private by default. Blocking and reporting require a connected account.")
-         OutlinedButton({ preview = false }) { Text("Return to NightID") }
+         OutlinedButton({ api.signOut(); connected = false; selected = ""; messages = emptyList(); contacts = emptyList(); draft = ""; password = ""; preview = false }, enabled = !busy) { Text("Sign out / Return to NightID") }
         }
        }
       }
