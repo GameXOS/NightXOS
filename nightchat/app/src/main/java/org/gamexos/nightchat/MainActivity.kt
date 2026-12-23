@@ -34,6 +34,8 @@ class MainActivity : ComponentActivity() {
    val scope = rememberCoroutineScope()
    var email by remember { mutableStateOf("") }
    var password by remember { mutableStateOf("") }
+   var otpSent by remember { mutableStateOf(false) }
+   var otp by remember { mutableStateOf("") }
    var connected by remember { mutableStateOf(false) }
    var busy by remember { mutableStateOf(false) }
    var error by remember { mutableStateOf("") }
@@ -84,16 +86,26 @@ class MainActivity : ComponentActivity() {
      if (!preview) {
       Text("NightID", style = MaterialTheme.typography.headlineMedium)
       Text("Sign in with an existing NightID account.")
-      OutlinedTextField(email, { email = it }, enabled = !busy, label = { Text("Email") })
-      OutlinedTextField(password, { password = it }, enabled = !busy, label = { Text("Password") }, visualTransformation = PasswordVisualTransformation())
-      Button({ runRequest {
-       val data = withContext(Dispatchers.IO) { api.signIn(email.trim(), password); api.contacts() }
-       password = ""
-       contacts = (0 until data.length()).map { data.getJSONObject(it) }
-       connected = true
-       preview = true
-       tab = "Chats"
-      } }, enabled = !busy && email.isNotBlank() && password.isNotEmpty()) { Text("Sign in") }
+      OutlinedTextField(email, { email = it }, enabled = !busy && !otpSent, label = { Text("Email") })
+      if (!otpSent) {
+       Button({ runRequest {
+        withContext(Dispatchers.IO) { api.requestCode(email.trim()) }
+        otpSent = true
+       } }, enabled = !busy && android.util.Patterns.EMAIL_ADDRESS.matcher(email.trim()).matches()) { Text("Send verification code") }
+      } else {
+       Text("Check your email for your six-digit code.")
+       OutlinedTextField(otp, { otp = it.filter { ch -> ch in '0'..'9' }.take(6) }, enabled = !busy, label = { Text("6-digit code") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation())
+       Button({ runRequest {
+        val data = withContext(Dispatchers.IO) { api.verifyCode(email.trim(), otp); api.contacts() }
+        otp = ""
+        otpSent = false
+        contacts = (0 until data.length()).map { data.getJSONObject(it) }
+        connected = true
+        preview = true
+        tab = "Chats"
+       } }, enabled = !busy && otp.length == 6) { Text("Verify and sign in") }
+       OutlinedButton({ otp = ""; otpSent = false }, enabled = !busy) { Text("Change email") }
+      }
       OutlinedButton({ preview = true }, enabled = !busy) { Text("Explore interface") }
      } else {
       Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(12.dp)) {
