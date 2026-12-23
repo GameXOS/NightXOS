@@ -33,7 +33,6 @@ class MainActivity : ComponentActivity() {
    val api = remember { NightApi() }
    val scope = rememberCoroutineScope()
    var email by remember { mutableStateOf("") }
-   var password by remember { mutableStateOf("") }
    var otpSent by remember { mutableStateOf(false) }
    var otp by remember { mutableStateOf("") }
    var connected by remember { mutableStateOf(false) }
@@ -48,14 +47,15 @@ class MainActivity : ComponentActivity() {
     busy = true
     error = ""
     scope.launch {
-     try { action() } catch (e: Exception) { error = "Request failed. Check connection or sign in again." } finally { busy = false }
+     try { action() } catch (e: kotlinx.coroutines.CancellationException) { throw e } catch (e: Exception) { error = "Request failed. Check connection or sign in again." } finally { busy = false }
     }
    }
    LaunchedEffect(connected, selected) {
     while (connected && selected.isNotEmpty()) {
      try {
-      val data = withContext(Dispatchers.IO) { api.messages(selected) }
-      messages = (0 until data.length()).map { data.getJSONObject(it) }.reversed()
+      val contact = selected
+      val data = withContext(Dispatchers.IO) { api.messages(contact) }
+      if (connected && selected == contact) messages = (0 until data.length()).map { data.getJSONObject(it) }.reversed()
      } catch (e: kotlinx.coroutines.CancellationException) { throw e }
        catch (e: Exception) { error = "Message refresh failed." }
      delay(5000)
@@ -96,13 +96,14 @@ class MainActivity : ComponentActivity() {
        Text("Check your email for your six-digit code.")
        OutlinedTextField(otp, { otp = it.filter { ch -> ch in '0'..'9' }.take(6) }, enabled = !busy, label = { Text("6-digit code") }, keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = androidx.compose.ui.text.input.KeyboardType.NumberPassword), visualTransformation = PasswordVisualTransformation())
        Button({ runRequest {
-        val data = withContext(Dispatchers.IO) { api.verifyCode(email.trim(), otp); api.contacts() }
+        withContext(Dispatchers.IO) { api.verifyCode(email.trim(), otp) }
         otp = ""
         otpSent = false
-        contacts = (0 until data.length()).map { data.getJSONObject(it) }
         connected = true
         preview = true
         tab = "Chats"
+        val data = withContext(Dispatchers.IO) { api.contacts() }
+        contacts = (0 until data.length()).map { data.getJSONObject(it) }
        } }, enabled = !busy && otp.length == 6) { Text("Verify and sign in") }
        OutlinedButton({ otp = ""; otpSent = false }, enabled = !busy) { Text("Change email") }
       }
@@ -172,7 +173,7 @@ class MainActivity : ComponentActivity() {
         }
         "Profile" -> {
          Text("NightID profile")
-         Text("No connected account")
+         Text(if (connected) email else "No connected account")
          OutlinedButton({}, enabled = false) { Text("Edit profile") }
         }
         "Privacy" -> {
@@ -188,13 +189,13 @@ class MainActivity : ComponentActivity() {
          OutlinedButton({ tab = "Privacy" }) { Text("Privacy and safety") }
          Row { Text("Sapphire"); Switch(sapphire, { sapphire = it }) }
          Text("Private by default. Blocking and reporting require a connected account.")
-         OutlinedButton({ api.signOut(); connected = false; selected = ""; messages = emptyList(); contacts = emptyList(); draft = ""; password = ""; preview = false }, enabled = !busy) { Text("Sign out / Return to NightID") }
+         OutlinedButton({ api.signOut(); otp = ""; otpSent = false; email = ""; connected = false; selected = ""; messages = emptyList(); contacts = emptyList(); draft = ""; preview = false }, enabled = !busy) { Text("Sign out / Return to NightID") }
         }
        }
       }
       NavigationBar(containerColor = Color(0xFF202A46)) {
        listOf("Chats", "Contacts", "Calls", "Settings").forEach { item ->
-        NavigationBarItem(selected = tab == item, onClick = { tab = item }, icon = { Icon(when(item) { "Chats" -> Icons.Filled.Email; "Contacts" -> Icons.Filled.Person; "Calls" -> Icons.Filled.Call; else -> Icons.Filled.Settings }, contentDescription = item) }, label = { Text(item) })
+        NavigationBarItem(selected = tab == item, onClick = { if (!busy) { selected = ""; messages = emptyList(); draft = ""; tab = item } }, icon = { Icon(when(item) { "Chats" -> Icons.Filled.Email; "Contacts" -> Icons.Filled.Person; "Calls" -> Icons.Filled.Call; else -> Icons.Filled.Settings }, contentDescription = item) }, label = { Text(item) })
        }
       }
      }
