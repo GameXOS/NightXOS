@@ -21,7 +21,7 @@ final class TelegramSession {
  private android.graphics.drawable.GradientDrawable bg(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  private Client client;
  private TdApi.AuthorizationState state;
- private AlertDialog dialog;
+ private android.app.Dialog dialog;
  private String status="Connecting to Telegram…";
  private final TreeMap<Long,String> titles=new TreeMap<>();
  TelegramSession(Activity a,TextView b,LinearLayout list,Button button){activity=a;body=b;rows=list;connect=button;}
@@ -36,7 +36,7 @@ final class TelegramSession {
  }
  void refresh(){if(!visible)return;boolean ready=state instanceof TdApi.AuthorizationStateReady;connect.setText(ready?"Refresh chats":"Connect Telegram");body.setText(ready&&!titles.isEmpty()?"Your chats":status);rows.removeAllViews();if(!ready)return;for(Map.Entry<Long,String> entry:titles.entrySet()){long id=entry.getKey();String name=entry.getValue();if(!name.toLowerCase(java.util.Locale.ROOT).contains(filter))continue;LinearLayout row=new LinearLayout(activity);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(8),dp(8),dp(8));TextView avatar=new TextView(activity);avatar.setGravity(android.view.Gravity.CENTER);avatar.setTextColor(-1);avatar.setTextSize(20);avatar.setText(name.isEmpty()?"?":new String(Character.toChars(name.codePointAt(0))));avatar.setBackground(bg(0xff3858a8,28));row.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView label=new TextView(activity);label.setText(name+(unread.getOrDefault(id,0)>0?"  • "+unread.get(id):""));label.setTextColor(body.getCurrentTextColor());label.setTextSize(17);label.setPadding(dp(12),0,0,0);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));row.setOnClickListener(v->openChat(id,name));rows.addView(row);}}
  private void send(TdApi.Function<?> request){
-  client.send(request,result->{if(result instanceof TdApi.Error)activity.runOnUiThread(()->{status="Telegram request failed ("+((TdApi.Error)result).code+"). Tap Connect Telegram to retry.";refresh();});});
+  client.send(request,result->{if(result instanceof TdApi.Error)activity.runOnUiThread(()->{status="Telegram request failed ("+((TdApi.Error)result).code+"). Tap Connect Telegram to retry.";refresh();if(dialog!=null&&dialog.isShowing())Toast.makeText(activity,"Verification failed. Check your entry and retry.",Toast.LENGTH_LONG).show();});});
  }
  private void showState(){
   if(activity.isFinishing()||state==null)return;
@@ -46,7 +46,7 @@ final class TelegramSession {
    p.databaseDirectory=new java.io.File(activity.getFilesDir(),"telegram").getAbsolutePath();
    p.filesDirectory=new java.io.File(activity.getFilesDir(),"telegram-files").getAbsolutePath();
    p.databaseEncryptionKey=new byte[0];p.useFileDatabase=true;p.useChatInfoDatabase=true;p.useMessageDatabase=false;p.useSecretChats=false;
-   p.apiId=BuildConfig.TELEGRAM_ID;p.apiHash=BuildConfig.TELEGRAM_HASH;p.systemLanguageCode="en";p.deviceModel="Android";p.systemVersion=android.os.Build.VERSION.RELEASE;p.applicationVersion="1.1";
+   p.apiId=BuildConfig.TELEGRAM_ID;p.apiHash=BuildConfig.TELEGRAM_HASH;p.systemLanguageCode="en";p.deviceModel="Android";p.systemVersion=android.os.Build.VERSION.RELEASE;p.applicationVersion="2.0";
    send(p);
   }else if(state instanceof TdApi.AuthorizationStateWaitPhoneNumber){
    prompt("Telegram phone number","International format (+country code)",InputType.TYPE_CLASS_PHONE,v->send(new TdApi.SetAuthenticationPhoneNumber(v,null)));
@@ -60,8 +60,20 @@ final class TelegramSession {
  }
  private interface Submit{void accept(String v);}
  private void prompt(String title,String hint,int type,Submit submit){
-  EditText input=new EditText(activity);input.setHint(hint);input.setInputType(type);input.setSingleLine(true);input.setSaveEnabled(false);
-  dialog=new AlertDialog.Builder(activity).setTitle(title).setView(input).setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{String v=input.getText().toString();input.setText("");if(!v.isEmpty())submit.accept(v);}).create();dialog.getWindow();dialog.show();dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+  boolean phone=type==InputType.TYPE_CLASS_PHONE;
+  dialog=new android.app.Dialog(activity,android.R.style.Theme_Material_NoActionBar);
+  LinearLayout panel=new LinearLayout(activity);panel.setOrientation(1);panel.setGravity(android.view.Gravity.CENTER_HORIZONTAL);panel.setPadding(dp(24),dp(32),dp(24),dp(24));panel.setBackgroundColor(0xff111111);
+  ScrollView page=new ScrollView(activity);page.setFillViewport(true);page.addView(panel);
+  ImageView logo=new ImageView(activity);logo.setImageResource(R.drawable.nightgram_icon);panel.addView(logo,new LinearLayout.LayoutParams(dp(88),dp(88)));
+  TextView heading=new TextView(activity);heading.setText(phone?"Your phone number":title);heading.setTextColor(-1);heading.setTextSize(26);heading.setGravity(17);heading.setPadding(0,dp(24),0,dp(12));panel.addView(heading);
+  TextView description=new TextView(activity);description.setText(phone?"Confirm your country code and enter your phone number.":hint);description.setTextColor(0xffbbbbbb);description.setGravity(17);description.setTextSize(16);panel.addView(description);
+  EditText prefix=new EditText(activity);prefix.setSingleLine(true);prefix.setInputType(InputType.TYPE_CLASS_PHONE);prefix.setHint("+90");prefix.setSaveEnabled(false);
+  EditText input=new EditText(activity);input.setHint(phone?"Phone number":hint);input.setInputType(type);input.setSingleLine(true);input.setSaveEnabled(false);
+  LinearLayout fields=new LinearLayout(activity);fields.setPadding(0,dp(24),0,dp(16));if(phone)fields.addView(prefix,new LinearLayout.LayoutParams(dp(88),-2));fields.addView(input,new LinearLayout.LayoutParams(0,-2,1));panel.addView(fields,new LinearLayout.LayoutParams(-1,-2));
+  Button next=new Button(activity);next.setText("Continue  →");next.setTextColor(-1);next.setBackground(bg(0xff3858a8,24));panel.addView(next,new LinearLayout.LayoutParams(-1,dp(52)));
+  next.setOnClickListener(v->{String value=input.getText().toString();if(phone){value=prefix.getText().toString().trim()+value.replaceAll("[ ()-]","");if(!value.matches("[+][1-9][0-9]{6,14}")){input.setError("Enter country code and phone number");return;}}if(value.isEmpty()){input.setError("Required");return;}input.setText("");submit.accept(value);});
+  Button cancel=new Button(activity);cancel.setText("Back");panel.addView(cancel);cancel.setOnClickListener(v->dialog.dismiss());
+  dialog.setContentView(page);dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);dialog.show();dialog.getWindow().setLayout(-1,-1);
  }
  private void chooseChat(){
   if(!(state instanceof TdApi.AuthorizationStateReady))return;
