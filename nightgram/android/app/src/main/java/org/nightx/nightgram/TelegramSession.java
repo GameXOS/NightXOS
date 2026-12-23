@@ -21,7 +21,7 @@ final class TelegramSession {
    Client.execute(new TdApi.SetLogVerbosityLevel(0));
    client=Client.create(o->{if(o instanceof TdApi.UpdateAuthorizationState){TdApi.AuthorizationState next=((TdApi.UpdateAuthorizationState)o).authorizationState;activity.runOnUiThread(()->{state=next;showState();});}},null,null);
    refresh();
-  }catch(RuntimeException|LinkageError e){body.setText("TDLib initialization failed");}
+  }catch(java.util.concurrent.ExecutionException|RuntimeException|LinkageError e){body.setText("TDLib initialization failed");}
  }
  void refresh(){body.setText(status);}
  private void send(TdApi.Function<?> request){
