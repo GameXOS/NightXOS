@@ -31,9 +31,9 @@ internal class NightApi {
    return c.inputStream.bufferedReader().use { it.readText() }
   } finally { c.disconnect() }
  }
- fun requestCode(email: String) {
+ fun requestCode(email: String, createAccount: Boolean = false) {
   signOut()
-  request("/auth/v1/otp", JSONObject().put("email",email).put("create_user",false))
+  request("/auth/v1/otp", JSONObject().put("email",email).put("create_user",createAccount))
  }
  fun verifyCode(email: String, code: String) {
   require(code.matches(Regex("[0-9]{6}")))
