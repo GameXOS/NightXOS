@@ -11,6 +11,11 @@ final class TelegramSession {
  private final LinearLayout rows;
  private final Button connect;
  private boolean visible=true;
+ private final Map<Long,Integer> unread=new HashMap<>();
+ private long activeChat;
+ private Runnable activeRefresh;
+ private String filter="";
+ void search(String value){filter=value.toLowerCase(java.util.Locale.ROOT);refresh();}
  private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
  void setVisible(boolean v){visible=v;if(v)refresh();}
  private android.graphics.drawable.GradientDrawable bg(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
@@ -25,11 +30,11 @@ final class TelegramSession {
   if(BuildConfig.TELEGRAM_ID<=0||BuildConfig.TELEGRAM_HASH.length()!=32){body.setText("Telegram API configuration missing");return;}
   try{
    Client.execute(new TdApi.SetLogVerbosityLevel(0));
-   client=Client.create(o->{if(o instanceof TdApi.UpdateAuthorizationState){TdApi.AuthorizationState next=((TdApi.UpdateAuthorizationState)o).authorizationState;activity.runOnUiThread(()->{state=next;showState();});}},null,null);
+   client=Client.create(o->{if(o instanceof TdApi.UpdateAuthorizationState){TdApi.AuthorizationState next=((TdApi.UpdateAuthorizationState)o).authorizationState;activity.runOnUiThread(()->{state=next;showState();});}else if(o instanceof TdApi.UpdateNewMessage){TdApi.Message m=((TdApi.UpdateNewMessage)o).message;activity.runOnUiThread(()->{if(activeChat==m.chatId&&activeRefresh!=null)activeRefresh.run();});}else if(o instanceof TdApi.UpdateChatReadInbox){TdApi.UpdateChatReadInbox u=(TdApi.UpdateChatReadInbox)o;activity.runOnUiThread(()->{unread.put(u.chatId,u.unreadCount);refresh();});}},null,null);
    refresh();
   }catch(Client.ExecutionException|RuntimeException|LinkageError e){body.setText("TDLib initialization failed");}
  }
- void refresh(){if(!visible)return;boolean ready=state instanceof TdApi.AuthorizationStateReady;connect.setText(ready?"Refresh chats":"Connect Telegram");body.setText(ready&&!titles.isEmpty()?"Your chats":status);rows.removeAllViews();if(!ready)return;for(Map.Entry<Long,String> entry:titles.entrySet()){long id=entry.getKey();String name=entry.getValue();LinearLayout row=new LinearLayout(activity);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(8),dp(8),dp(8));TextView avatar=new TextView(activity);avatar.setGravity(android.view.Gravity.CENTER);avatar.setTextColor(-1);avatar.setTextSize(20);avatar.setText(name.isEmpty()?"?":new String(Character.toChars(name.codePointAt(0))));avatar.setBackground(bg(0xff3858a8,28));row.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView label=new TextView(activity);label.setText(name);label.setTextColor(body.getCurrentTextColor());label.setTextSize(17);label.setPadding(dp(12),0,0,0);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));row.setOnClickListener(v->openChat(id,name));rows.addView(row);}}
+ void refresh(){if(!visible)return;boolean ready=state instanceof TdApi.AuthorizationStateReady;connect.setText(ready?"Refresh chats":"Connect Telegram");body.setText(ready&&!titles.isEmpty()?"Your chats":status);rows.removeAllViews();if(!ready)return;for(Map.Entry<Long,String> entry:titles.entrySet()){long id=entry.getKey();String name=entry.getValue();if(!name.toLowerCase(java.util.Locale.ROOT).contains(filter))continue;LinearLayout row=new LinearLayout(activity);row.setGravity(android.view.Gravity.CENTER_VERTICAL);row.setPadding(dp(8),dp(8),dp(8),dp(8));TextView avatar=new TextView(activity);avatar.setGravity(android.view.Gravity.CENTER);avatar.setTextColor(-1);avatar.setTextSize(20);avatar.setText(name.isEmpty()?"?":new String(Character.toChars(name.codePointAt(0))));avatar.setBackground(bg(0xff3858a8,28));row.addView(avatar,new LinearLayout.LayoutParams(dp(48),dp(48)));TextView label=new TextView(activity);label.setText(name+(unread.getOrDefault(id,0)>0?"  • "+unread.get(id):""));label.setTextColor(body.getCurrentTextColor());label.setTextSize(17);label.setPadding(dp(12),0,0,0);row.addView(label,new LinearLayout.LayoutParams(0,-2,1));row.setOnClickListener(v->openChat(id,name));rows.addView(row);}}
  private void send(TdApi.Function<?> request){
   client.send(request,result->{if(result instanceof TdApi.Error)activity.runOnUiThread(()->{status="Telegram request failed ("+((TdApi.Error)result).code+"). Tap Connect Telegram to retry.";refresh();});});
  }
@@ -86,6 +91,7 @@ final class TelegramSession {
     if(messages.length==0){TextView empty=new TextView(activity);empty.setText("No messages");history.addView(empty);}scroll.post(()->scroll.fullScroll(android.view.View.FOCUS_DOWN));
    }));
   };
+  activeChat=id;activeRefresh=fetch;chatDialog.setOnDismissListener(d->{activeChat=0;activeRefresh=null;});
   reload.setOnClickListener(v->fetch.run());
   sendButton.setOnClickListener(v->{
    if(!(state instanceof TdApi.AuthorizationStateReady))return;
@@ -106,7 +112,7 @@ final class TelegramSession {
    if(!(o instanceof TdApi.Chats)){activity.runOnUiThread(()->{status="Could not load chats. Tap Connect Telegram to retry.";refresh();});return;}
    long[] ids=((TdApi.Chats)o).chatIds;
    activity.runOnUiThread(()->{titles.clear();status=ids.length==0?"No chats loaded":"Loading chat titles…";refresh();});
-   for(long id:ids)client.send(new TdApi.GetChat(id),c->{if(c instanceof TdApi.Chat){TdApi.Chat chat=(TdApi.Chat)c;activity.runOnUiThread(()->{titles.put(chat.id,chat.title);status=android.text.TextUtils.join("\n\n",titles.values())+"\n\nTap Connect Telegram to select a chat.";refresh();});}});
+   for(long id:ids)client.send(new TdApi.GetChat(id),c->{if(c instanceof TdApi.Chat){TdApi.Chat chat=(TdApi.Chat)c;activity.runOnUiThread(()->{titles.put(chat.id,chat.title);unread.put(chat.id,chat.unreadCount);status=android.text.TextUtils.join("\n\n",titles.values())+"\n\nTap Connect Telegram to select a chat.";refresh();});}});
   }));
  }
 }
