@@ -84,14 +84,20 @@ final class TelegramSession {
  }
  private void openChat(long id,String name){
   if(!(state instanceof TdApi.AuthorizationStateReady)||activity.isFinishing())return;
-  LinearLayout panel=new LinearLayout(activity);panel.setOrientation(1);panel.setPadding(24,16,24,16);
-  ScrollView scroll=new ScrollView(activity);LinearLayout history=new LinearLayout(activity);history.setOrientation(1);scroll.addView(history);
-  panel.addView(scroll,new LinearLayout.LayoutParams(-1,(int)(300*activity.getResources().getDisplayMetrics().density)));
-  EditText draft=new EditText(activity);draft.setHint("Write a message");draft.setSaveEnabled(false);panel.addView(draft);
-  Button sendButton=new Button(activity);sendButton.setText("Send");panel.addView(sendButton);
-  Button reload=new Button(activity);reload.setText("Refresh messages");panel.addView(reload);
-  AlertDialog chatDialog=new AlertDialog.Builder(activity).setTitle(name).setView(panel).setNegativeButton("Close",null).create();
-  chatDialog.show();chatDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
+  android.app.Dialog chatDialog=new android.app.Dialog(activity,android.R.style.Theme_Material_NoActionBar);
+  LinearLayout panel=new LinearLayout(activity);panel.setOrientation(1);panel.setBackgroundColor(0xff101827);
+  panel.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i;});
+  LinearLayout header=new LinearLayout(activity);header.setGravity(android.view.Gravity.CENTER_VERTICAL);header.setPadding(dp(12),dp(8),dp(12),dp(8));header.setBackgroundColor(0xff202c40);
+  TextView back=new TextView(activity);back.setText("‹");back.setTextSize(32);back.setTextColor(-1);back.setGravity(17);back.setContentDescription("Back");header.addView(back,new LinearLayout.LayoutParams(dp(44),dp(48)));back.setOnClickListener(v->chatDialog.dismiss());
+  TextView avatar=new TextView(activity);avatar.setText(name.isEmpty()?"?":new String(Character.toChars(name.codePointAt(0))));avatar.setTextColor(-1);avatar.setTextSize(20);avatar.setGravity(17);avatar.setBackground(bg(0xff6556bb,24));header.addView(avatar,new LinearLayout.LayoutParams(dp(44),dp(44)));
+  TextView title=new TextView(activity);title.setText(name);title.setTextColor(-1);title.setTextSize(18);title.setMaxLines(1);title.setEllipsize(android.text.TextUtils.TruncateAt.END);title.setPadding(dp(12),0,0,0);header.addView(title,new LinearLayout.LayoutParams(0,-2,1));
+  TextView reload=new TextView(activity);reload.setText("↻");reload.setTextColor(-1);reload.setTextSize(26);reload.setGravity(17);reload.setContentDescription("Refresh messages");header.addView(reload,new LinearLayout.LayoutParams(dp(44),dp(48)));panel.addView(header);
+  ScrollView scroll=new ScrollView(activity);scroll.setFillViewport(true);LinearLayout history=new LinearLayout(activity);history.setOrientation(1);history.setPadding(dp(12),dp(12),dp(12),dp(12));scroll.addView(history);
+  panel.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
+  LinearLayout composer=new LinearLayout(activity);composer.setGravity(android.view.Gravity.CENTER_VERTICAL);composer.setPadding(dp(12),dp(8),dp(12),dp(8));composer.setBackgroundColor(0xff202c40);
+  EditText draft=new EditText(activity);draft.setHint("Message…");draft.setHintTextColor(0xffaab6c9);draft.setTextColor(-1);draft.setTextSize(16);draft.setMaxLines(4);draft.setSaveEnabled(false);draft.setPadding(dp(16),dp(10),dp(16),dp(10));draft.setBackground(bg(0xff303d52,24));composer.addView(draft,new LinearLayout.LayoutParams(0,-2,1));
+  TextView sendButton=new TextView(activity);sendButton.setText("➤");sendButton.setTextColor(-1);sendButton.setTextSize(24);sendButton.setGravity(17);sendButton.setContentDescription("Send message");sendButton.setBackground(bg(0xff6556bb,24));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(dp(48),dp(48));sp.setMargins(dp(8),0,0,0);composer.addView(sendButton,sp);panel.addView(composer);
+  chatDialog.setContentView(panel);chatDialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);chatDialog.getWindow().setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);chatDialog.show();chatDialog.getWindow().setLayout(-1,-1);
   Runnable fetch=()->{
    if(!(state instanceof TdApi.AuthorizationStateReady)||!chatDialog.isShowing())return;
    client.send(new TdApi.GetChatHistory(id,0,0,50,false),o->activity.runOnUiThread(()->{
@@ -99,7 +105,7 @@ final class TelegramSession {
     if(!(o instanceof TdApi.Messages)){history.removeAllViews();TextView error=new TextView(activity);error.setText("Unable to load messages");history.addView(error);return;}
     TdApi.Message[] messages=((TdApi.Messages)o).messages;
     history.removeAllViews();
-    for(int i=messages.length-1;i>=0;i--){TdApi.Message m=messages[i];if(m==null)continue;TextView bubble=new TextView(activity);bubble.setText(m.content instanceof TdApi.MessageText?((TdApi.MessageText)m.content).text.text:"[Non-text message]");bubble.setTextColor(-1);bubble.setTextIsSelectable(true);bubble.setPadding(dp(12),dp(9),dp(12),dp(9));bubble.setMaxWidth(dp(240));bubble.setBackground(bg(m.isOutgoing?0xff3858a8:0xff333333,16));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.gravity=m.isOutgoing?android.view.Gravity.END:android.view.Gravity.START;bp.setMargins(0,dp(4),0,dp(4));history.addView(bubble,bp);}
+    for(int i=messages.length-1;i>=0;i--){TdApi.Message m=messages[i];if(m==null)continue;TextView bubble=new TextView(activity);bubble.setText((m.content instanceof TdApi.MessageText?((TdApi.MessageText)m.content).text.text:"[Non-text message]")+"\n"+new java.text.SimpleDateFormat("HH:mm",java.util.Locale.getDefault()).format(new java.util.Date(m.date*1000L)));bubble.setTextColor(-1);bubble.setTextIsSelectable(true);bubble.setPadding(dp(12),dp(9),dp(12),dp(9));bubble.setMaxWidth(dp(240));bubble.setBackground(bg(m.isOutgoing?0xff6354bb:0xff263347,16));LinearLayout.LayoutParams bp=new LinearLayout.LayoutParams(-2,-2);bp.gravity=m.isOutgoing?android.view.Gravity.END:android.view.Gravity.START;bp.setMargins(0,dp(4),0,dp(4));history.addView(bubble,bp);}
     if(messages.length==0){TextView empty=new TextView(activity);empty.setText("No messages");history.addView(empty);}scroll.post(()->scroll.fullScroll(android.view.View.FOCUS_DOWN));
    }));
   };
