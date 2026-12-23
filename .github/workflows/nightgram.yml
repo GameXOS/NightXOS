@@ -18,6 +18,30 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+      - name: Validate Telegram API configuration
+        shell: pwsh
+        env:
+          TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
+          TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
+        run: |
+          $id = 0
+          if (-not [int]::TryParse($env:TELEGRAM_API_ID, [ref]$id) -or $id -le 0) { throw "Telegram API ID missing or invalid" }
+          if ($env:TELEGRAM_API_HASH -notmatch '^[0-9a-fA-F]{32}
+        working-directory: nightgram/android
+        run: gradle :app:assembleDebug --no-daemon
+      - name: Stage APK
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force out
+          Copy-Item nightgram/android/app/build/outputs/apk/debug/app-debug.apk out/NightGram-UI-Experimental.apk
+          Get-FileHash out/NightGram-UI-Experimental.apk -Algorithm SHA256
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightGram-UI-Experimental
+          path: out/NightGram-UI-Experimental.apk
+          if-no-files-found: error
+) { throw "Telegram API hash missing or invalid" }
+          Write-Output "Telegram API configuration format validated"
       - name: Build UI foundation
         working-directory: nightgram/android
         run: gradle :app:assembleDebug --no-daemon
