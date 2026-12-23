@@ -31,7 +31,7 @@ jobs:
           cd "$RUNNER_TEMP/td/example/android"
           ./check-environment.sh
           ./fetch-sdk.sh
-          ./build-openssl.sh '' '' '' 3.5.9
+          ./build-openssl.sh '' '' '' openssl-3.5.9
           ./build-tdlib.sh '' '' '' '' Java 26 'arm64-v8a x86_64'
           test -s tdlib/java/org/drinkless/tdlib/TdApi.java
           test -s tdlib/java/org/drinkless/tdlib/Client.java
