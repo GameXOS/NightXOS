@@ -10,7 +10,8 @@ import android.view.Gravity;
 import android.widget.*;
 
 public final class MainActivity extends Activity {
- private LinearLayout root, tasks;
+ private LinearLayout root, tasks, chatRows;
+ private ScrollView chatScroll;
  private Button connect;
  private TelegramSession session;
  private TextView heading, body, brand;
@@ -30,10 +31,11 @@ public final class MainActivity extends Activity {
  root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(12)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});
  brand=new TextView(this);brand.setText("NIGHTGRAM");brand.setTextSize(25);brand.setTextColor(Color.WHITE);brand.setTypeface(null,Typeface.BOLD);root.addView(brand);
  heading=new TextView(this);heading.setTextSize(22);heading.setTextColor(Color.WHITE);heading.setPadding(0,dp(24),0,dp(12));root.addView(heading);
- body=new TextView(this);body.setTextColor(Color.LTGRAY);body.setTextSize(16);root.addView(body,new LinearLayout.LayoutParams(-1,0,1));
+ body=new TextView(this);body.setTextColor(Color.LTGRAY);body.setTextSize(16);root.addView(body,new LinearLayout.LayoutParams(-1,-2));
+ chatScroll=new ScrollView(this);chatRows=new LinearLayout(this);chatRows.setOrientation(1);chatScroll.addView(chatRows);root.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
  importTheme=new Button(this);importTheme.setText("Import .attheme");root.addView(importTheme);importTheme.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,42);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"No file picker available",Toast.LENGTH_SHORT).show();}});
  resetTheme=new Button(this);resetTheme.setText("Reset imported theme");root.addView(resetTheme);resetTheme.setOnClickListener(v->{android.content.SharedPreferences.Editor e=getPreferences(0).edit();for(String k:Attheme.KEYS)e.remove("theme."+k);e.apply();render();});
- connect=new Button(this);connect.setText("Connect Telegram");root.addView(connect);connect.setOnClickListener(v->{if(session==null)session=new TelegramSession(this,body);session.start();});
+ connect=new Button(this);connect.setText("Connect Telegram");root.addView(connect);connect.setOnClickListener(v->{if(session==null)session=new TelegramSession(this,body,chatRows,connect);session.start();});
  tasks=new LinearLayout(this);tasks.setGravity(Gravity.CENTER);root.addView(tasks,new LinearLayout.LayoutParams(-1,-2));
  setContentView(root);render();
  }
@@ -44,10 +46,10 @@ public final class MainActivity extends Activity {
  heading.setText(labels[selected]);
  connect.setVisibility(selected==0?android.view.View.VISIBLE:android.view.View.GONE);
  String[] details={"Telegram transport is not connected yet. No conversations have been loaded.","Calling requires the Telegram transport integration.","Contacts will appear after authenticated Telegram synchronization.","Tap here to switch between Sapphire and monochrome.","Tap here to open NightX Cloud in your browser. Telegram and Cloud accounts remain separate."};
- body.setText(details[selected]);if(selected==0&&session!=null)session.refresh();body.setOnClickListener(null);body.setClickable(false);
+ body.setText(details[selected]);chatRows.removeAllViews();if(session!=null)session.setVisible(selected==0);body.setOnClickListener(null);body.setClickable(false);
  if(selected==3)body.setOnClickListener(v->{sapphire=!sapphire;getPreferences(0).edit().putBoolean("sapphire",sapphire).apply();render();});
  if(selected==4)body.setOnClickListener(v->{try{startActivity(new Intent(Intent.ACTION_VIEW,Uri.parse("https://gamexos.github.io/NightXOS/")));}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"No browser available",Toast.LENGTH_SHORT).show();}});
  tasks.removeAllViews();
- for(int n=0;n<labels.length;n++){final int page=n;TextView b=new TextView(this);b.setText(labels[n]);b.setTextSize(12);b.setGravity(Gravity.CENTER);b.setTextColor(color(n==selected?"chats_actionIcon":"chats_menuItemText",Color.WHITE));b.setContentDescription(labels[n]);b.setSelected(n==selected);GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(18));bg.setColor(color(n==selected?"chats_actionBackground":"chats_menuBackground",Color.parseColor(n==selected?(sapphire?"#3858A8":"#444444"):"#242424")));b.setBackground(bg);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);p.setMargins(dp(2),0,dp(2),0);tasks.addView(b,p);b.setOnClickListener(v->{selected=page;render();});}
+ for(int n=0;n<labels.length;n++){final int page=n;TextView b=new TextView(this);b.setText(new String[]{"◉","☎","♙","⚙","☁"}[n]+"\n"+labels[n]);b.setTextSize(12);b.setGravity(Gravity.CENTER);b.setTextColor(color(n==selected?"chats_actionIcon":"chats_menuItemText",Color.WHITE));b.setContentDescription(labels[n]);b.setSelected(n==selected);GradientDrawable bg=new GradientDrawable();bg.setCornerRadius(dp(18));bg.setColor(color(n==selected?"chats_actionBackground":"chats_menuBackground",Color.parseColor(n==selected?(sapphire?"#3858A8":"#444444"):"#242424")));b.setBackground(bg);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(52),1);p.setMargins(dp(2),0,dp(2),0);tasks.addView(b,p);b.setOnClickListener(v->{selected=page;render();});}
  }
 }
