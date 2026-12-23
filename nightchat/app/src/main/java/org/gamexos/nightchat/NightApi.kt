@@ -31,6 +31,18 @@ internal class NightApi {
    return c.inputStream.bufferedReader().use { it.readText() }
   } finally { c.disconnect() }
  }
+ fun requestCode(email: String) {
+  signOut()
+  request("/auth/v1/otp", JSONObject().put("email",email).put("create_user",false))
+ }
+ fun verifyCode(email: String, code: String) {
+  require(code.matches(Regex("[0-9]{6}")))
+  signOut()
+  val result = JSONObject(request("/auth/v1/verify", JSONObject().put("email",email).put("token",code).put("type","email")))
+  val id = UUID.fromString(result.getJSONObject("user").getString("id")).toString()
+  token = result.getString("access_token")
+  userId = id
+ }
  fun signIn(email: String, password: String) {
   signOut()
   val result = JSONObject(request("/auth/v1/token?grant_type=password", JSONObject().put("email",email).put("password",password)))
