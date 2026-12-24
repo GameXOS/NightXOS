@@ -46,6 +46,14 @@ final class NightFiles {
         new AlertDialog.Builder(home).setTitle(name)
             .setMessage(mime + "\n" + (size >= 0 ? android.text.format.Formatter.formatFileSize(home, size) : home.t("Unknown size", "Boyut bilinmiyor")))
             .setNegativeButton(android.R.string.cancel, null)
+            .setNeutralButton(home.t("Share", "Paylaş"), (d,w) -> {
+                Intent share = new Intent(Intent.ACTION_SEND).setType(mime)
+                    .putExtra(Intent.EXTRA_STREAM, uri)
+                    .setClipData(android.content.ClipData.newRawUri("Document", uri))
+                    .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                try { home.startActivity(Intent.createChooser(share, home.t("Share document", "Belge paylaş"))); }
+                catch (RuntimeException e) { Toast.makeText(home, home.t("Sharing unavailable", "Paylaşım kullanılamıyor"), Toast.LENGTH_SHORT).show(); }
+            })
             .setPositiveButton(home.t("Open", "Aç"), (d,w) -> {
                 Intent view = new Intent(Intent.ACTION_VIEW).setDataAndType(uri, mime).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
                 try { home.startActivity(Intent.createChooser(view, home.t("Open with", "Birlikte aç"))); }
