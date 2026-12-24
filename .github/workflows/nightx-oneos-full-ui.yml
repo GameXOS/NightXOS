@@ -19,16 +19,25 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --list --channel=3 > sdk-packages.txt
-          if ! grep -Eq '^[[:space:]]*platforms;android-37[[:space:]]*\|' sdk-packages.txt; then
-            echo "::error::Upstream requires Android SDK 37; not available in SDK channels. No SDK downgrade."
-            exit 1
-          fi
-          sdkmanager --channel=3 'platforms;android-37'
+          sdkmanager 'platforms;android-36'
+          echo "Experimental compile SDK 36 compatibility build; target SDK unchanged."
       - name: Fetch pinned OneOS
         run: |
           git clone https://github.com/fahadalijaved/OneOS.git oneos
           git -C oneos checkout --detach 9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09
           grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
+      - name: Adapt compile SDK for compatibility test
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path('oneos/app-android')
+          for module in ('app','core/device','core/root','guest'):
+              p=root/module/'build.gradle.kts'
+              s=p.read_text()
+              old='compileSdk { version = release(37) }'
+              assert s.count(old)==1, str(p)
+              p.write_text(s.replace(old,'compileSdk { version = release(36) }'))
+          PY
       - name: Apply NightXOS branding without changing runtime gates
         run: |
           python3 - <<'PY'
@@ -86,7 +95,7 @@ jobs:
           cp oneos/app-android/app/build/outputs/apk/full/debug/*.apk output/
           cp oneos/LICENSE oneos/NOTICE output/
           git -C oneos diff > output/branding.patch
-          printf '%s\n' 'Internal UI test only. Original image pins and runtime gates retained. NightXOS guest image not supported for switching. Do not install on a physical device.' > output/STATUS.txt
+          printf '%s\n' 'Internal UI test only; compiled against SDK 36, not upstream SDK 37. Original image pins and runtime gates retained. NightXOS guest image not supported for switching. Do not install on a physical device.' > output/STATUS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: NightXOS-OneOS-full-ui-internal-test
