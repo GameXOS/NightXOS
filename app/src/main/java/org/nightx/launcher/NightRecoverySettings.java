@@ -21,6 +21,17 @@ final class NightRecoverySettings {
         if(values[3]<0 || values[3]>3)throw new JSONException("Invalid icon style");
         return values;
     }
+    static boolean valid(int index,Object value) {
+        if(!(value instanceof Integer))return false;
+        int v=(Integer)value;
+        switch(index){
+            case 0:return v==4 || v==5;
+            case 1:return true;
+            case 2:return v>=90 && v<=220;
+            case 3:return v>=0 && v<=3;
+            default:return false;
+        }
+    }
     static String encode(int[] values) throws JSONException {
         JSONObject obj=new JSONObject();
         obj.put("schema",1);
