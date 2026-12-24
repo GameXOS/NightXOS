@@ -30,7 +30,7 @@ class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
   setContent {
-   val api = remember { NightApi() }
+   val api = remember { NightApi(SessionVault(applicationContext)) }
    val scope = rememberCoroutineScope()
    var email by remember { mutableStateOf("") }
    var otpSent by remember { mutableStateOf(false) }
@@ -43,7 +43,7 @@ class MainActivity : ComponentActivity() {
    val resendSeconds = ((resendUntil - clock + 999) / 1000).coerceAtLeast(0)
    var otp by remember { mutableStateOf("") }
    var connected by remember { mutableStateOf(false) }
-   var busy by remember { mutableStateOf(false) }
+   var busy by remember { mutableStateOf(true) }
    var error by remember { mutableStateOf("") }
    var contacts by remember { mutableStateOf(emptyList<JSONObject>()) }
    var messages by remember { mutableStateOf(emptyList<JSONObject>()) }
@@ -70,6 +70,19 @@ class MainActivity : ComponentActivity() {
    }
    var tab by remember { mutableStateOf("Chats") }
    var preview by remember { mutableStateOf(false) }
+   LaunchedEffect(Unit) {
+    try {
+     if (withContext(Dispatchers.IO) { api.restoreSession() }) {
+      connected = true
+      preview = true
+      tab = "Chats"
+      val data = withContext(Dispatchers.IO) { api.contacts() }
+      contacts = (0 until data.length()).map { data.getJSONObject(it) }
+     }
+    } catch (e: kotlinx.coroutines.CancellationException) { throw e }
+      catch (e: Exception) { error = "Session or contacts could not be restored. Check connection or sign in again." }
+    finally { busy = false }
+   }
    var sapphire by remember { mutableStateOf(true) }
    var attachments by remember { mutableStateOf(false) }
    val accent = if (sapphire) Color(0xFF9BAEFF) else Color(0xFFD0AAFF)
@@ -193,7 +206,7 @@ class MainActivity : ComponentActivity() {
         }
         "Profile" -> {
          Text("NightID profile")
-         Text(if (connected) email else "No connected account")
+         Text(if (connected) email.ifBlank { "Signed in with NightID" } else "No connected account")
          OutlinedButton({}, enabled = false) { Text("Edit profile") }
         }
         "Privacy" -> {
