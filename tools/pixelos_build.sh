@@ -11,6 +11,11 @@ root=$(cd "$(dirname "$0")/.." && pwd)
 [[ "$NIGHT_PRODUCT_MK" != *..* ]]
 command -v repo >/dev/null
 mkdir -p "$PIXEL_WORKSPACE"
+PIXEL_WORKSPACE=$(realpath "$PIXEL_WORKSPACE")
+NIGHT_OUTPUT=$(realpath -m "$NIGHT_OUTPUT")
+NIGHT_APK=$(realpath "$NIGHT_APK")
+export PIXEL_WORKSPACE NIGHT_APK NIGHT_OUTPUT
+test ! -e "$NIGHT_OUTPUT"
 cd "$PIXEL_WORKSPACE"
 repo init -u https://github.com/PixelOS-AOSP/android_manifest.git -b 9a1763be2da6f2763fefac2f0d6e9d381bedbcb8 --git-lfs
 repo sync -c -j "${SYNC_JOBS:-4}"
@@ -19,6 +24,13 @@ breakfast "$PIXEL_DEVICE"
 repo manifest -r -o nightx-source-lock.xml
 test -f "$NIGHT_PRODUCT_MK"
 test ! -L "$NIGHT_PRODUCT_MK"
+case "$(realpath "$NIGHT_PRODUCT_MK")" in
+    "$PIXEL_WORKSPACE"/device/*) ;;
+    *) echo "Product makefile escapes device source tree" >&2; exit 1 ;;
+esac
+if grep -Fq 'vendor/nightx/night_apps.mk' "$NIGHT_PRODUCT_MK"; then
+    echo "Product already contains NightXOS integration" >&2; exit 1
+fi
 bash "$root/tools/stage_night_rom.sh"
 printf '\n$(call inherit-product, vendor/nightx/night_apps.mk)\n' >> "$NIGHT_PRODUCT_MK"
 # Reload product configuration after adding the NightXOS package list.
