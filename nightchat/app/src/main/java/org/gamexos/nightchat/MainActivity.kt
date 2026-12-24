@@ -207,6 +207,9 @@ class MainActivity : ComponentActivity() {
         "Profile" -> {
          Text("NightID profile")
          Text(if (connected) email.ifBlank { "Signed in with NightID" } else "No connected account")
+         if (connected) OutlinedButton({ runRequest {
+          email = withContext(Dispatchers.IO) { api.accountEmail() }
+         } }, enabled = !busy) { Text("Refresh account details") }
          OutlinedButton({}, enabled = false) { Text("Edit profile") }
         }
         "Privacy" -> {
