@@ -1,0 +1,1 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.nightx.overlay.branding"><application android:hasCode="false"/><overlay android:targetPackage="org.nightx.launcher" android:targetName="NightBranding" android:resourcesMap="@xml/overlays" android:isStatic="true" android:priority="1"/></manifest>
