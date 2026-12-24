@@ -1,0 +1,39 @@
+name: Night Overlay Review
+on:
+  push:
+    paths:
+      - 'system/overlays/**'
+      - 'system/night_overlays.mk'
+      - 'app/src/main/**'
+      - '.github/workflows/night-overlay-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  review:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Validate overlay resource contract
+        run: |
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          from pathlib import Path
+          a='{http://schemas.android.com/apk/res/android}'
+          p=Path('system/overlays/NightBranding')
+          m=E.parse(p/'AndroidManifest.xml').getroot()
+          o=m.find('overlay')
+          assert o.get(a+'targetPackage')=='org.nightx.launcher'
+          assert m.find('application').get(a+'hasCode')=='false'
+          t=E.parse('app/src/main/res/values/night_branding.xml').getroot()
+          assert t.find('overlayable').get('name')==o.get(a+'targetName')
+          assert t.find('overlayable/policy').get('type')=='product'
+          allowed={i.get('type')+'/'+i.get('name') for i in t.findall('overlayable/policy/item')}
+          strings={i.get('name') for i in E.parse(p/'res/values/strings.xml').getroot().findall('string')}
+          for i in E.parse(p/'res/xml/overlays.xml').getroot().findall('item'):
+              assert i.get('target') in allowed
+              assert i.get('value').startswith('@string/')
+              assert i.get('value').split('/')[1] in strings
+          assert 'NightBranding' in Path('system/night_overlays.mk').read_text()
+          print('Overlay source contract passed; runtime not tested')
+          PY
