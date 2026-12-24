@@ -13,28 +13,29 @@ import android.widget.*;
 public final class NightSetupActivity extends Activity {
     private int step;
     private String token,uid;
-    private boolean busy;
+    private boolean busy, restoring;
+    private static final java.util.concurrent.ExecutorService SESSION_QUEUE = java.util.concurrent.Executors.newSingleThreadExecutor();
     private NightSessionStore sessions;
     private void resumeSession(){
-        if(busy)return;busy=true;
-        new Thread(()->{
+        if(busy)return;busy=true;restoring=true;
+        SESSION_QUEUE.execute(()->{
             try{
                 String saved=sessions.load();
-                if(saved==null){runOnUiThread(()->{busy=false;});return;}
+                if(saved==null){runOnUiThread(()->{if(!isDestroyed()){busy=false;restoring=false;render();}});return;}
                 org.json.JSONObject r=NightCloudClient.refresh(saved);
                 String access=r.getString("access_token"),id=r.getJSONObject("user").getString("id");
                 sessions.save(r.getString("refresh_token"));
-                runOnUiThread(()->{if(!isDestroyed()){busy=false;token=access;uid=id;render();}});
-            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Session unavailable. Sign in again.",Toast.LENGTH_LONG).show();}});}
-        }).start();
+                runOnUiThread(()->{if(!isDestroyed()){busy=false;restoring=false;token=access;uid=id;render();}});
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;restoring=false;render();Toast.makeText(this,"Session unavailable. Sign in again.",Toast.LENGTH_LONG).show();}});}
+        });
     }
     private void signOut(){
         if(busy||token==null)return;busy=true;String access=token;
-        new Thread(()->{
+        SESSION_QUEUE.execute(()->{
             try{NightCloudClient.logout(access);sessions.clear();
                 runOnUiThread(()->{if(!isDestroyed()){busy=false;token=null;uid=null;render();}});
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Server logout failed. Retry online.",Toast.LENGTH_LONG).show();}});}
-        }).start();
+        });
     }
     private void account(boolean signup){
         if(busy)return;
@@ -46,7 +47,7 @@ public final class NightSetupActivity extends Activity {
                 String e=email.getText().toString().trim(),p=pass.getText().toString();pass.setText("");
                 if(e.isEmpty()||p.isEmpty()||busy)return;
                 busy=true;
-                new Thread(()->{
+                SESSION_QUEUE.execute(()->{
                     try{
                         org.json.JSONObject result=NightCloudClient.authenticate(e,p,signup);
                         String access=result.optString("access_token","");
@@ -54,13 +55,13 @@ public final class NightSetupActivity extends Activity {
                         if(!access.isEmpty())sessions.save(result.getString("refresh_token"));
                         runOnUiThread(()->{if(isDestroyed())return;busy=false;token=access.isEmpty()?null:access;uid=id;render();Toast.makeText(this,token==null?"Check your email to verify NightID, then sign in.":"NightID signed in",Toast.LENGTH_LONG).show();});
                     }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"NightID request failed",Toast.LENGTH_LONG).show();}});}
-                }).start();
+                });
             }).show();
     }
     private void sync(boolean upload){
         if(busy||token==null)return;
         busy=true;String access=token,id=uid;boolean language=tr;int appearance=theme;
-        new Thread(()->{
+        SESSION_QUEUE.execute(()->{
             try{
                 org.json.JSONObject row=null;
                 String saved=sessions.load();
@@ -74,7 +75,7 @@ public final class NightSetupActivity extends Activity {
                 final org.json.JSONObject result=row;
                 runOnUiThread(()->{if(isDestroyed())return;busy=false;if(result!=null){tr="tr".equals(result.optString("language"));theme="sapphire".equals(result.optString("theme"))?1:0;}render();Toast.makeText(this,upload?"Preferences saved":result==null?"No cloud preferences":"Preferences loaded",Toast.LENGTH_LONG).show();});
             }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Sync failed. Sign in again if needed.",Toast.LENGTH_LONG).show();}});}
-        }).start();
+        });
     }
     private boolean tr;
     private int theme;
@@ -126,6 +127,7 @@ public final class NightSetupActivity extends Activity {
             case 3:text(t("Google account","Google hesabı"),30);text(t("Sign in only through the official system account screen. Optional.","Yalnızca resmi sistem hesap ekranından giriş yapın. İsteğe bağlı."),18);
                 button(t("Add Google account","Google hesabı ekle"),()->external(new Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_ACCOUNT_TYPES,new String[]{"com.google"})));break;
             case 4:text("NightID & NightCloud",30);
+                if(restoring)text(t("Restoring session… You may continue offline.","Oturum yenileniyor… Çevrimdışı devam edebilirsiniz."),16);
                 text(t("Optional account. Only theme and language are synced on request.","İsteğe bağlı hesap. Yalnızca tema ve dil isteğinizle eşitlenir."),18);
                 if(token==null){button(t("Sign in","Giriş yap"),()->account(false));button(t("Create NightID","NightID oluştur"),()->account(true));}
                 else{button(t("Load cloud preferences","Bulut tercihlerini yükle"),()->sync(false));button(t("Save cloud preferences","Bulut tercihlerini kaydet"),()->sync(true));button(t("Sign out","Çıkış yap"),this::signOut);}break;
@@ -137,11 +139,11 @@ public final class NightSetupActivity extends Activity {
             case 7:text(t("Welcome to NightXOS","NightXOS'a hoş geldiniz"),32);text((tr?"Türkçe":"English")+" • "+(theme==1?"Sapphire":"Liquid Glass"),18);text(t("Ready to personalize your launcher.","Ana ekranınızı kişiselleştirmeye hazırsınız."),18);break;
         }
         button(step==7?t("Finish","Bitir"):t("Continue","Devam"),()->{
-            if(busy)return;if(step<7){step++;render();return;}
+            if(busy&&!restoring)return;if(step<7){step++;render();return;}
             boolean saved=getSharedPreferences("Home",MODE_PRIVATE).edit().putInt("wall",theme==1?0xff254e9a:0xff8678c9).commit();
             if(saved)saved=prefs.edit().remove("pending_step").putBoolean("completed",true).putBoolean("turkish",tr).putInt("theme",theme).commit();
             if(saved){setResult(RESULT_OK);finish();}else Toast.makeText(this,t("Could not save setup","Kurulum kaydedilemedi"),Toast.LENGTH_LONG).show();
         });
-        if(step>0)button(t("Back","Geri"),()->{if(!busy){step--;render();}});
+        if(step>0)button(t("Back","Geri"),()->{if(!busy||restoring){step--;render();}});
     }
 }
