@@ -64,7 +64,12 @@ class MainActivity : ComponentActivity() {
       val data = withContext(Dispatchers.IO) { api.messages(contact) }
       if (connected && selected == contact) messages = (0 until data.length()).map { data.getJSONObject(it) }.reversed()
      } catch (e: kotlinx.coroutines.CancellationException) { throw e }
-       catch (e: Exception) { error = "Message refresh failed." }
+       catch (e: Exception) {
+        if (connected && selected.isNotEmpty()) {
+         messages = emptyList()
+         error = "Message refresh failed. Messages hidden until access is confirmed."
+        }
+       }
      delay(5000)
     }
    }
@@ -155,7 +160,7 @@ class MainActivity : ComponentActivity() {
           if (contacts.isEmpty()) Text("No accepted contacts.")
           contacts.forEach { contact ->
            val other = if (contact.getString("sender_id") == api.userId) contact.getString("recipient_id") else contact.getString("sender_id")
-           OutlinedButton({ messages = emptyList(); selected = contact.getString("id"); tab = "Conversation" }) { Text("Contact " + other.take(8)) }
+           OutlinedButton({ messages = emptyList(); draft = ""; selected = contact.getString("id"); tab = "Conversation" }, enabled = !busy) { Text("Contact " + other.take(8)) }
           }
          } else Surface(shape = RoundedCornerShape(24.dp), color = Color(0xFF303B60)) {
           Column(Modifier.fillMaxWidth().padding(20.dp)) {
