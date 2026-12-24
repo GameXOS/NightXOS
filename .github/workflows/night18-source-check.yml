@@ -3,6 +3,8 @@ on:
   push:
     paths:
       - '.github/workflows/night18-source-check.yml'
+      - 'tools/build_bootanimation.py'
+      - 'tools/stage_bootanimation.py'
   workflow_dispatch:
 permissions:
   contents: read
@@ -20,6 +22,11 @@ jobs:
         with:
           gradle-version: '8.9'
       - run: gradle :app:assembleDebug
+      - name: Generate original Night Boot payload
+        run: |
+          mkdir -p out
+          python3 tools/build_bootanimation.py out/bootanimation.zip
+          python3 tools/stage_bootanimation.py out/bootanimation.zip out/bootanimation-review.zip
       - name: Verify upstream published image checksum
         run: |
           set -euo pipefail
@@ -84,6 +91,32 @@ jobs:
           debugfs -R "dump $target integration/readback.apk" night-test.img
           cmp "$apk" integration/readback.apk
           rm integration/readback.apk
+          # Review the actual guest media path and stage the original animation.
+          # Existing OEM animation and its security metadata are not overwritten.
+          media="${target%/app/NightLauncher/NightLauncher.apk}/media"
+          if [ "$media" = "/media" ] || [ "$media" = "/system/media" ]; then
+            debugfs -R "stat $media" night-test.img 2>/dev/null | grep -q 'Type: directory'
+          else
+            echo 'Unrecognized media layout' >&2
+            exit 1
+          fi
+          boot="$media/bootanimation.zip"
+          cp out/bootanimation.zip integration/
+          cp out/bootanimation-review.zip integration/
+          printf '%s\n' "$boot" > integration/bootanimation-target.txt
+          if debugfs -R "stat $boot" night-test.img 2>/dev/null | grep -q 'Type:'; then
+            printf '%s\n' 'Existing animation preserved; replacement requires verified filesystem metadata and runtime review.' > integration/bootanimation-status.txt
+          else
+            debugfs -w -R "write out/bootanimation.zip $boot" night-test.img
+            debugfs -w -R "set_inode_field $boot mode 0100644" night-test.img
+            debugfs -w -R "set_inode_field $boot uid 0" night-test.img
+            debugfs -w -R "set_inode_field $boot gid 0" night-test.img
+            debugfs -R "dump $boot integration/boot-readback.zip" night-test.img
+            cmp out/bootanimation.zip integration/boot-readback.zip
+            rm integration/boot-readback.zip
+            printf '%s\n' 'Animation inserted and read back on isolated image; SELinux labels and playback unverified.' > integration/bootanimation-status.txt
+          fi
+          (cd integration && sha256sum NightLauncher.apk bootanimation.zip bootanimation-review.zip > SHA256SUMS)
           e2fsck -fn night-test.img
           sha256sum source.img night-test.img > integration/image-checksums.txt
           printf '%s\n' 'APK written to experimental filesystem copy and read back; Android labels, runtime signature acceptance and boot remain unverified. Modified upstream image not distributed.' > integration/STATUS.txt
