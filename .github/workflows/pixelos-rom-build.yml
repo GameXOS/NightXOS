@@ -3,6 +3,9 @@ on:
   push:
     paths:
       - 'tools/pixelos_build.sh'
+      - 'tools/stage_night_rom.sh'
+      - 'system/**'
+      - 'app/**'
       - '.github/workflows/pixelos-rom-build.yml'
   workflow_dispatch:
     inputs:
@@ -17,7 +20,30 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
-      - run: bash -n tools/pixelos_build.sh
+      - run: bash -n tools/pixelos_build.sh tools/stage_night_rom.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle :app:assembleDebug
+      - name: Verify staging contract
+        run: |
+          export PIXEL_WORKSPACE=$(mktemp -d)
+          mkdir -p "$PIXEL_WORKSPACE/build"
+          touch "$PIXEL_WORKSPACE/build/envsetup.sh"
+          export NIGHT_APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          export NIGHT_APK_SHA256=$(sha256sum "$NIGHT_APK" | cut -d ' ' -f 1)
+          bash tools/stage_night_rom.sh
+          cmp "$NIGHT_APK" "$PIXEL_WORKSPACE/vendor/nightx/prebuilts/NightLauncher.apk"
+          test -s "$PIXEL_WORKSPACE/vendor/nightx/night_apps.mk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightLauncher-ROM-debug-input
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
   rom:
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: validate
