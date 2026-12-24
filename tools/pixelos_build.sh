@@ -14,17 +14,26 @@ mkdir -p "$PIXEL_WORKSPACE"
 cd "$PIXEL_WORKSPACE"
 repo init -u https://github.com/PixelOS-AOSP/android_manifest.git -b 9a1763be2da6f2763fefac2f0d6e9d381bedbcb8 --git-lfs
 repo sync -c -j "${SYNC_JOBS:-4}"
+source build/envsetup.sh
+breakfast "$PIXEL_DEVICE"
 repo manifest -r -o nightx-source-lock.xml
 test -f "$NIGHT_PRODUCT_MK"
 test ! -L "$NIGHT_PRODUCT_MK"
 bash "$root/tools/stage_night_rom.sh"
 printf '\n$(call inherit-product, vendor/nightx/night_apps.mk)\n' >> "$NIGHT_PRODUCT_MK"
-source build/envsetup.sh
+# Reload product configuration after adding the NightXOS package list.
 breakfast "$PIXEL_DEVICE"
+packages=$(get_build_var PRODUCT_PACKAGES)
+for module in NightLauncher NightBranding; do
+    printf '%s\n' "$packages" | tr ' ' '\n' | grep -Fx "$module" >/dev/null
+done
 m pixelos
 test -n "$ANDROID_PRODUCT_OUT"
 test -s "$ANDROID_PRODUCT_OUT/system.img"
 test -s "$ANDROID_PRODUCT_OUT/product.img"
+# Do not label a baseline build as NightXOS if its modules were omitted.
+test -s "$ANDROID_PRODUCT_OUT/product/app/NightLauncher/NightLauncher.apk"
+find "$ANDROID_PRODUCT_OUT/product/overlay" -type f -name 'NightBranding.apk' -size +0c | grep -q .
 mkdir -p "$NIGHT_OUTPUT"
 for part in system product; do
     image="$ANDROID_PRODUCT_OUT/$part.img"
