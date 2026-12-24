@@ -8,3 +8,19 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/package_night_system.py --self-test
+      - name: Verify real ext4 fixture round trip
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          truncate -s 16M "$work/fixture.img"
+          mkfs.ext4 -q -F "$work/fixture.img"
+          digest=$(sha256sum "$work/fixture.img" | cut -d ' ' -f 1)
+          python3 tools/package_night_system.py --source "$work/fixture.img" --output "$work/fixture.img.gz" --sha256 "$digest"
+          gzip -dc "$work/fixture.img.gz" > "$work/restored.img"
+          cmp "$work/fixture.img" "$work/restored.img"
+          e2fsck -fn "$work/restored.img"
+          if python3 tools/package_night_system.py --source "$work/fixture.img" --output "$work/rejected.img.gz" --sha256 "$(printf '%064d' 0)"; then
+            echo "Invalid digest accepted"; exit 1
+          fi
+          test ! -e "$work/rejected.img.gz"
