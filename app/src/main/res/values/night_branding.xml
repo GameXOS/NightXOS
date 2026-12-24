@@ -1,0 +1,1 @@
+<resources><string name="night_system_name">Night Launcher</string><overlayable name="NightBranding"><policy type="product"><item type="string" name="night_system_name"/></policy></overlayable></resources>
