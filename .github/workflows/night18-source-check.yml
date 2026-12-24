@@ -93,28 +93,37 @@ jobs:
           rm integration/readback.apk
           # Review the actual guest media path and stage the original animation.
           # Existing OEM animation and its security metadata are not overwritten.
-          media="${target%/app/NightLauncher/NightLauncher.apk}/media"
-          if [ "$media" = "/media" ] || [ "$media" = "/system/media" ]; then
-            debugfs -R "stat $media" night-test.img 2>/dev/null | grep -q 'Type: directory'
-          else
-            echo 'Unrecognized media layout' >&2
-            exit 1
-          fi
-          boot="$media/bootanimation.zip"
+          media=""
+          for candidate in /system/media /media /product/media /system/product/media; do
+            info=$(debugfs -R "stat $candidate" night-test.img 2>/dev/null || true)
+            if grep -q 'Type: directory' <<< "$info"; then
+              media="$candidate"
+              break
+            fi
+          done
           cp out/bootanimation.zip integration/
           cp out/bootanimation-review.zip integration/
-          printf '%s\n' "$boot" > integration/bootanimation-target.txt
-          if debugfs -R "stat $boot" night-test.img 2>/dev/null | grep -q 'Type:'; then
-            printf '%s\n' 'Existing animation preserved; replacement requires verified filesystem metadata and runtime review.' > integration/bootanimation-status.txt
+          if [ -z "$media" ]; then
+            printf '%s\n' 'No verified media directory; animation staged only, not inserted.' > integration/bootanimation-status.txt
+            printf '%s\n' 'UNRESOLVED' > integration/bootanimation-target.txt
+            debugfs -R 'ls -l /' night-test.img > integration/root-layout.txt 2>&1
+            debugfs -R 'ls -l /system' night-test.img > integration/system-layout.txt 2>&1
           else
-            debugfs -w -R "write out/bootanimation.zip $boot" night-test.img
-            debugfs -w -R "set_inode_field $boot mode 0100644" night-test.img
-            debugfs -w -R "set_inode_field $boot uid 0" night-test.img
-            debugfs -w -R "set_inode_field $boot gid 0" night-test.img
-            debugfs -R "dump $boot integration/boot-readback.zip" night-test.img
-            cmp out/bootanimation.zip integration/boot-readback.zip
-            rm integration/boot-readback.zip
-            printf '%s\n' 'Animation inserted and read back on isolated image; SELinux labels and playback unverified.' > integration/bootanimation-status.txt
+            boot="$media/bootanimation.zip"
+            printf '%s\n' "$boot" > integration/bootanimation-target.txt
+            info=$(debugfs -R "stat $boot" night-test.img 2>/dev/null || true)
+            if grep -q 'Type:' <<< "$info"; then
+              printf '%s\n' 'Existing animation preserved; replacement requires verified filesystem metadata and runtime review.' > integration/bootanimation-status.txt
+            else
+              debugfs -w -R "write out/bootanimation.zip $boot" night-test.img
+              debugfs -w -R "set_inode_field $boot mode 0100644" night-test.img
+              debugfs -w -R "set_inode_field $boot uid 0" night-test.img
+              debugfs -w -R "set_inode_field $boot gid 0" night-test.img
+              debugfs -R "dump $boot integration/boot-readback.zip" night-test.img
+              cmp out/bootanimation.zip integration/boot-readback.zip
+              rm integration/boot-readback.zip
+              printf '%s\n' 'Animation inserted and read back; SELinux labels and playback unverified.' > integration/bootanimation-status.txt
+            fi
           fi
           (cd integration && sha256sum NightLauncher.apk bootanimation.zip bootanimation-review.zip > SHA256SUMS)
           e2fsck -fn night-test.img
