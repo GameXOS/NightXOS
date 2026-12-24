@@ -14,6 +14,28 @@ public final class NightSetupActivity extends Activity {
     private int step;
     private String token,uid;
     private boolean busy;
+    private NightSessionStore sessions;
+    private void resumeSession(){
+        if(busy)return;busy=true;
+        new Thread(()->{
+            try{
+                String saved=sessions.load();
+                if(saved==null){runOnUiThread(()->{busy=false;});return;}
+                org.json.JSONObject r=NightCloudClient.refresh(saved);
+                String access=r.getString("access_token"),id=r.getJSONObject("user").getString("id");
+                sessions.save(r.getString("refresh_token"));
+                runOnUiThread(()->{if(!isDestroyed()){busy=false;token=access;uid=id;render();}});
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Session unavailable. Sign in again.",Toast.LENGTH_LONG).show();}});}
+        }).start();
+    }
+    private void signOut(){
+        if(busy||token==null)return;busy=true;String access=token;
+        new Thread(()->{
+            try{NightCloudClient.logout(access);sessions.clear();
+                runOnUiThread(()->{if(!isDestroyed()){busy=false;token=null;uid=null;render();}});
+            }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Server logout failed. Retry online.",Toast.LENGTH_LONG).show();}});}
+        }).start();
+    }
     private void account(boolean signup){
         if(busy)return;
         LinearLayout form=new LinearLayout(this);form.setOrientation(1);
@@ -29,6 +51,7 @@ public final class NightSetupActivity extends Activity {
                         org.json.JSONObject result=NightCloudClient.authenticate(e,p,signup);
                         String access=result.optString("access_token","");
                         String id=access.isEmpty()?null:result.getJSONObject("user").getString("id");
+                        if(!access.isEmpty())sessions.save(result.getString("refresh_token"));
                         runOnUiThread(()->{if(isDestroyed())return;busy=false;token=access.isEmpty()?null:access;uid=id;render();Toast.makeText(this,token==null?"Check your email to verify NightID, then sign in.":"NightID signed in",Toast.LENGTH_LONG).show();});
                     }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"NightID request failed",Toast.LENGTH_LONG).show();}});}
                 }).start();
@@ -40,7 +63,14 @@ public final class NightSetupActivity extends Activity {
         new Thread(()->{
             try{
                 org.json.JSONObject row=null;
-                if(upload)NightCloudClient.save(access,id,language,appearance);else row=NightCloudClient.load(access);
+                String saved=sessions.load();
+                if(saved==null)throw new java.io.IOException("No session");
+                org.json.JSONObject fresh=NightCloudClient.refresh(saved);
+                String current=fresh.getString("access_token");
+                if(!id.equals(fresh.getJSONObject("user").getString("id")))throw new java.io.IOException("Account changed");
+                sessions.save(fresh.getString("refresh_token"));
+                runOnUiThread(()->{if(!isDestroyed())token=current;});
+                if(upload)NightCloudClient.save(current,id,language,appearance);else row=NightCloudClient.load(current);
                 final org.json.JSONObject result=row;
                 runOnUiThread(()->{if(isDestroyed())return;busy=false;if(result!=null){tr="tr".equals(result.optString("language"));theme="sapphire".equals(result.optString("theme"))?1:0;}render();Toast.makeText(this,upload?"Preferences saved":result==null?"No cloud preferences":"Preferences loaded",Toast.LENGTH_LONG).show();});
             }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Sync failed. Sign in again if needed.",Toast.LENGTH_LONG).show();}});}
@@ -55,10 +85,12 @@ public final class NightSetupActivity extends Activity {
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
         prefs=getSharedPreferences("NightSetup",MODE_PRIVATE);
+        sessions=new NightSessionStore(this);
         tr=state==null?prefs.getBoolean("turkish",false):state.getBoolean("tr");
         theme=state==null?prefs.getInt("theme",0):state.getInt("theme");
         step=state==null?0:Math.max(0,Math.min(7,state.getInt("step")));
         render();
+        resumeSession();
     }
     @Override protected void onSaveInstanceState(Bundle out){
         super.onSaveInstanceState(out);out.putInt("step",step);out.putBoolean("tr",tr);out.putInt("theme",theme);
@@ -95,7 +127,7 @@ public final class NightSetupActivity extends Activity {
             case 4:text("NightID & NightCloud",30);
                 text(t("Optional account. Only theme and language are synced on request.","İsteğe bağlı hesap. Yalnızca tema ve dil isteğinizle eşitlenir."),18);
                 if(token==null){button("Sign in",()->account(false));button("Create NightID",()->account(true));}
-                else{button("Load cloud preferences",()->sync(false));button("Save cloud preferences",()->sync(true));button("Disconnect local session",()->{if(!busy){token=null;uid=null;render();}});}break;
+                else{button("Load cloud preferences",()->sync(false));button("Save cloud preferences",()->sync(true));button("Sign out",this::signOut);}break;
             case 5:text(t("Privacy & security","Gizlilik ve güvenlik"),30);text(t("Setup saves local preferences. Optional NightCloud sync sends theme and language only. Device security remains unchanged.","Kurulum yerel tercihleri kaydeder. İsteğe bağlı NightCloud yalnızca tema ve dili gönderir. Cihaz güvenliği korunur."),18);
                 button(t("Android security settings","Android güvenlik ayarları"),()->external(new Intent(Settings.ACTION_SECURITY_SETTINGS)));break;
             case 6:text(t("Choose appearance","Görünüm seçin"),30);
