@@ -1,0 +1,21 @@
+name: Night18 Source Integrity
+on:
+  push:
+    paths:
+      - '.github/workflows/night18-source-check.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  source-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Verify upstream published image checksum
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --max-time 2100 'https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel7_Android18_DP21.img.gz/download' -o source.img.gz
+          echo 'ee241b04ddaf599c4a4f0458279fd810d87d129377bc33a0019896ac2cdba95e  source.img.gz' | sha256sum -c -
+          gzip -t source.img.gz
+          rm source.img.gz
+          echo 'Integrity verified; redistribution and build approval remain separate.'
