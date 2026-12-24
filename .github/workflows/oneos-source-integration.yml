@@ -41,16 +41,20 @@ jobs:
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
-          if ! test -f "$sdk/platforms/android-37/android.jar"; then
+          if ! test -f "$sdk/platforms/android-37.0/android.jar"; then
             manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
             test -x "$manager"
+            "$manager" --sdk_root="$sdk" --install 'cmdline-tools;22.0'
+            manager="$sdk/cmdline-tools/22.0/bin/sdkmanager"
+            test -x "$manager"
             "$manager" --sdk_root="$sdk" --channel=3 --list > "$RUNNER_TEMP/sdk-packages.txt"
-            grep -E 'platforms;android-37[[:space:]]*\|' "$RUNNER_TEMP/sdk-packages.txt" || { echo "::error::Required API 37 is unavailable from configured SDK repositories"; exit 1; }
-            "$manager" --sdk_root="$sdk" --channel=3 'platforms;android-37'
+            grep -E 'platforms;android-37\.0[[:space:]]*\|' "$RUNNER_TEMP/sdk-packages.txt"
+            "$manager" --sdk_root="$sdk" --install 'platforms;android-37.0' 'build-tools;37.0.0'
           fi
-          test -f "$sdk/platforms/android-37/android.jar"
-          grep -Eq '^AndroidVersion.ApiLevel=37[[:space:]]*$' "$sdk/platforms/android-37/source.properties"
-          jar tf "$sdk/platforms/android-37/android.jar" > "$RUNNER_TEMP/api37-classes.txt"
+          platform="$sdk/platforms/android-37.0"
+          test -f "$platform/android.jar"
+          grep -Eq '^AndroidVersion.ApiLevel=37[[:space:]]*$' "$platform/source.properties"
+          jar tf "$platform/android.jar" > "$RUNNER_TEMP/api37-classes.txt"
           grep -Fx android/app/Activity.class "$RUNNER_TEMP/api37-classes.txt"
       - name: Build upstream read-only probe
         working-directory: upstream/app-android
