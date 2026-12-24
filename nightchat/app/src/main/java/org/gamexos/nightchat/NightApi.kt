@@ -120,16 +120,25 @@ internal class NightApi(private val vault: SessionVault? = null) {
   val uid = UUID.fromString(checkNotNull(userId)).toString()
   return JSONArray(request("/rest/v1/contacts?accepted=eq.true&or=(sender_id.eq.$uid,recipient_id.eq.$uid)&select=id,sender_id,recipient_id"))
  }
+ private fun requireAcceptedContact(contact: String): String {
+  val id = UUID.fromString(contact).toString()
+  val uid = UUID.fromString(checkNotNull(userId)).toString()
+  val rows = JSONArray(request("/rest/v1/contacts?id=eq.$id&accepted=eq.true&or=(sender_id.eq.$uid,recipient_id.eq.$uid)&select=id,sender_id,recipient_id,accepted&limit=2"))
+  check(rows.length() == 1) { "Contact is not available" }
+  val row = rows.getJSONObject(0)
+  check(row.getString("id") == id && row.getBoolean("accepted") && (row.getString("sender_id") == uid || row.getString("recipient_id") == uid)) { "Contact is not available" }
+  return id
+ }
  @Synchronized
  fun messages(contact: String): JSONArray {
   ensureSession()
-  val id = UUID.fromString(contact).toString()
+  val id = requireAcceptedContact(contact)
   return JSONArray(request("/rest/v1/messages?contact_id=eq.$id&select=id,sender_id,body,created_at&order=created_at.desc&limit=100"))
  }
  @Synchronized
  fun send(contact: String, body: String) {
   require(body.isNotBlank() && body.length <= 2000)
   ensureSession()
-  request("/rest/v1/messages", JSONObject().put("contact_id",UUID.fromString(contact).toString()).put("sender_id",checkNotNull(userId)).put("body",body))
+  request("/rest/v1/messages", JSONObject().put("contact_id",requireAcceptedContact(contact)).put("sender_id",checkNotNull(userId)).put("body",body))
  }
 }
