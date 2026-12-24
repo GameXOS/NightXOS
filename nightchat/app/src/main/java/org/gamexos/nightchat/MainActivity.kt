@@ -201,8 +201,23 @@ class MainActivity : ComponentActivity() {
          }
         }
         "Contacts" -> {
-         Text("Accepted contacts will appear here after sign-in.")
-         OutlinedButton({}, enabled = false) { Text("Add contact") }
+         if (connected) {
+          Text("Accepted contacts only")
+          OutlinedButton({ runRequest {
+           val data = withContext(Dispatchers.IO) { api.contacts() }
+           contacts = (0 until data.length()).map { data.getJSONObject(it) }
+          } }, enabled = !busy) { Text("Refresh contacts") }
+          Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+           if (contacts.isEmpty()) Text("No accepted contacts.")
+           contacts.forEach { contact ->
+            val other = if (contact.getString("sender_id") == api.userId) contact.getString("recipient_id") else contact.getString("sender_id")
+            OutlinedButton({
+             messages = emptyList(); draft = ""; selected = contact.getString("id"); tab = "Conversation"
+            }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text("Contact " + other.take(8)) }
+           }
+          }
+         } else Text("Sign in to view accepted contacts.")
+         Text("New contact requests are not implemented yet.")
         }
         "Profile" -> {
          Text("NightID profile")
