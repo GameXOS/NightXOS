@@ -11,3 +11,11 @@ jobs:
       - run: python3 -m venv .ota-venv
       - run: .ota-venv/bin/pip install cryptography==46.0.5
       - run: .ota-venv/bin/python tools/night_ota_verify.py
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle :app:testDebugUnitTest --tests org.nightx.launcher.NightOtaVerifierTest
