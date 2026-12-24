@@ -13,6 +13,29 @@ import java.nio.charset.StandardCharsets;
 
 public final class NightRecoveryActivity extends Activity {
     private TextView status;
+    private android.content.SharedPreferences appearance() {
+        return getSharedPreferences("Home",MODE_PRIVATE);
+    }
+    private java.util.List<Integer> invalidSettings() {
+        java.util.Map<String,?> all=appearance().getAll();
+        java.util.List<Integer> bad=new java.util.ArrayList<>();
+        for(int i=0;i<NightRecoverySettings.KEYS.length;i++){
+            String key=NightRecoverySettings.KEYS[i];
+            if(all.containsKey(key) && !NightRecoverySettings.valid(i,all.get(key)))bad.add(i);
+        }
+        return bad;
+    }
+    private void repairAppearance() {
+        java.util.List<Integer> bad=invalidSettings();
+        if(bad.isEmpty()){status.setText("No invalid appearance settings found.");return;}
+        new android.app.AlertDialog.Builder(this).setTitle("Repair launcher appearance?")
+            .setMessage("Reset only invalid appearance settings to defaults. Accounts, files and other settings remain unchanged.")
+            .setNegativeButton("Cancel",null).setPositiveButton("Repair",(d,w)->{
+                android.content.SharedPreferences.Editor edit=appearance().edit();
+                for(int i:invalidSettings())edit.putInt(NightRecoverySettings.KEYS[i],NightRecoverySettings.DEFAULTS[i]);
+                status.setText(edit.commit()?report():"Repair write failed.");
+            }).show();
+    }
     private String report() {
         StatFs fs = new StatFs(getFilesDir().getAbsolutePath());
         return "NightX Recovery diagnostics\nModel: " + Build.MODEL
@@ -61,6 +84,7 @@ public final class NightRecoveryActivity extends Activity {
             i.setType("application/json");
             startActivityForResult(i,903);
         });
+        add(panel,"Repair invalid appearance settings", this::repairAppearance);
         add(panel,"Repair guidance", () -> new android.app.AlertDialog.Builder(this)
             .setTitle("Safe repair")
             .setMessage("Verify the update in Night OTA. Back up personal files using Android settings. For boot failures use official Samsung support and recovery. This screen cannot repair partitions.")
