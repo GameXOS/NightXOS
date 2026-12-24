@@ -2,3 +2,18 @@ plugins { id 'com.android.application' version '8.7.3' }
 android { namespace 'org.nightx.launcher'; compileSdk 35
  defaultConfig { applicationId 'org.nightx.launcher'; minSdk 26; targetSdk 35; versionCode 20; versionName '2.0-experimental' }
 }
+
+// Original Night Launcher artwork, encoded for text-only repository transport.
+def nightIconData = 'iVBORw0KGgoAAAANSUhEUgAAAEAAAABABAMAAABYR2ztAAAAMFBMVEXSv/WjiduOWNNYS5JjLLNBJYctJGEoF18qEl8dEEoTDDUKBh0CABMBAAAAABIAAABj/szWAAAEeElEQVR42m2VQahd1RWGv73uiQSk3rVvDKFaX/Y9V6ROzH3vPkJnxiid2lcVZ0KglXYiBJSOBGfiRDJXCZRSGqFUOihIsWrQQZH7cuPQ5J23c1Na0ebtfUMcFHP26uDc+3zRHDicfVh77bXX+te/fqxtd3bb3dbMzHZsuVy9Zm6H7z8hLhcSKHORbs3dH8HtrkWA+ge2BggSnTUA9ZU3ZneYe7/7ZQPUxbURqP/wEv7AwaEhPfppA+DaCPLJS37fXnvActl+4GKU0m348YMDXTmvT6DBsu1tv/kYdXE7IFvz4cr/5BiAEhN7F/8Tw1wQjl1e+fPIE957r0gA/+BfhSIUedeTSSml1NsCwHkwXP3qWqSCtbMOSwk4+vLqJN1rb+ngWFfC/2VLKQHy8oFCbEdc/6IgyBUFLKXF8wreewWwuIsOXisIXAIs4zZPdb4OuPFW/u8l50sQgXNAxm3+av8CYNlrFvcjisA1MPzGw+p8V0/nOfoK9z8bhrehYg1YjLS35b58PTsFOLmVe6fuCbrXRyoANpBN97fzTj3g7nt/dlaHxzxSpFQADwenpw6f9wwUCWXBl+89PjoEUBAMWfe66V91bqDUAQH3T62U/V4bQW9472X1Sg2UDMc/9kuzgIx7kw2u6ECpuzyC8BFOKVALSG9M6J1zysjz2Z8BgtxGMYAKU3WeNtaMlPYSsSA+rSmZvLxDUOgLtcIUprDAszByyVDhnEP9Qyoevp1BiWFDi1nuQggWcNDqEPgLwF5PkXWwPOtCOIAoivs2A9i1uiZncmuUKB18CQf98x3cX0VqMJtlKBJWILsjX3Rf7b8DkLMRBYl0CKIPvNfZcV/PULMWQKS7AnkoUwA3BOwy5DzLJZQDvA8ecD4B/oRhrTFHwoHBcM8ZUAPsp+MMs9wApQoGWYEG3We4cclZwVGixK7nV/1c15BzbiFHAlKvQnQl4uaLL/YTxmwvFdCDw8kwJS1/WoPITZQooBkgNdf2OX5jlmPBvO9OMEhpAS6vgqkVi+TRUFgTEEvgLJ3YDzfOMWELhRUvwOH45td5gD2XsWILn3rjtEITsPvYZjQZpjzCckzkHKiXWTgFdzqykwCm5CZlzE0ciFSA4hOHjmdteuMplhtL9HOFoqwt0fTKlkE7tZQbS5AZjmFBrJiXjvI3dFoDNJYy4IJbUa+fAf7+tpssE3Ie6B3JUBWp4PFbYO/meqBOYbqxhyUYEihzEBjHxIU88CrDfdgYhD6UEQilbnj/84HzEoC22yMbfgDNLwSpObR79cMhngAwMyK4034dmI8JAtdf+GCZrNGSAfeUnxBo/x2IQuBMDAo0TWZmFJg8OeEm7GwWqIgcPh6dAp4pGRkdGYMLlOsXoFTA/PdPQxrCFHxvvBymZfsYENwOUD/z+VABeuPvlOvqv/5Y5oEKIP7pZ7vBwwQSrmvNdv4bItDJovzkt/+QAN9JX2/9512spW5KuBrv0M3BxqrV2qXhB9Jb5gGgikstb+4i8U3NilvfE/durDQ08H/fIvFEqJ0KjAAAAABJRU5ErkJggg=='
+def nightIconRes = layout.buildDirectory.dir('generated/nightIcon/res')
+android.sourceSets.main.res.srcDir(nightIconRes)
+def generateNightIcon = tasks.register('generateNightIcon') {
+ inputs.property('iconData', nightIconData)
+ outputs.dir(nightIconRes)
+ doLast {
+  def icon = nightIconRes.get().file('drawable-nodpi/night_launcher_icon.png').asFile
+  icon.parentFile.mkdirs()
+  icon.bytes = java.util.Base64.getDecoder().decode(nightIconData)
+ }
+}
+tasks.named('preBuild').configure { dependsOn(generateNightIcon) }
