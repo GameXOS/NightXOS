@@ -88,7 +88,7 @@ public final class NightSetupActivity extends Activity {
         sessions=new NightSessionStore(this);
         tr=state==null?prefs.getBoolean("turkish",false):state.getBoolean("tr");
         theme=state==null?prefs.getInt("theme",0):state.getInt("theme");
-        step=state==null?0:Math.max(0,Math.min(7,state.getInt("step")));
+        step=state==null?(prefs.getBoolean("completed",false)?0:Math.max(0,Math.min(7,prefs.getInt("pending_step",0)))):Math.max(0,Math.min(7,state.getInt("step")));
         render();
         resumeSession();
     }
@@ -111,6 +111,7 @@ public final class NightSetupActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(52));lp.setMargins(0,dp(8),0,0);panel.addView(b,lp);b.setOnClickListener(v->action.run());
     }
     private void render(){
+        if(!prefs.getBoolean("completed",false))prefs.edit().putInt("pending_step",step).putBoolean("turkish",tr).putInt("theme",theme).apply();
         ScrollView scroll=new ScrollView(this);scroll.setFillViewport(true);
         panel=new LinearLayout(this);panel.setOrientation(1);panel.setGravity(Gravity.CENTER);panel.setPadding(dp(24),dp(32),dp(24),dp(32));
         panel.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff101222,0xff283b65}));scroll.addView(panel);setContentView(scroll);
@@ -126,21 +127,21 @@ public final class NightSetupActivity extends Activity {
                 button(t("Add Google account","Google hesabı ekle"),()->external(new Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_ACCOUNT_TYPES,new String[]{"com.google"})));break;
             case 4:text("NightID & NightCloud",30);
                 text(t("Optional account. Only theme and language are synced on request.","İsteğe bağlı hesap. Yalnızca tema ve dil isteğinizle eşitlenir."),18);
-                if(token==null){button("Sign in",()->account(false));button("Create NightID",()->account(true));}
-                else{button("Load cloud preferences",()->sync(false));button("Save cloud preferences",()->sync(true));button("Sign out",this::signOut);}break;
+                if(token==null){button(t("Sign in","Giriş yap"),()->account(false));button(t("Create NightID","NightID oluştur"),()->account(true));}
+                else{button(t("Load cloud preferences","Bulut tercihlerini yükle"),()->sync(false));button(t("Save cloud preferences","Bulut tercihlerini kaydet"),()->sync(true));button(t("Sign out","Çıkış yap"),this::signOut);}break;
             case 5:text(t("Privacy & security","Gizlilik ve güvenlik"),30);text(t("Setup saves local preferences. Optional NightCloud sync sends theme and language only. Device security remains unchanged.","Kurulum yerel tercihleri kaydeder. İsteğe bağlı NightCloud yalnızca tema ve dili gönderir. Cihaz güvenliği korunur."),18);
                 button(t("Android security settings","Android güvenlik ayarları"),()->external(new Intent(Settings.ACTION_SECURITY_SETTINGS)));break;
             case 6:text(t("Choose appearance","Görünüm seçin"),30);
                 button((theme==0?"✓ ":"")+"Liquid Glass",()->{theme=0;render();});
-                button((theme==1?"✓ ":"")+"Sapphire",()->{theme=1;render();});if(token!=null)button("Save cloud preferences",()->sync(true));break;
-            case 7:text(t("Welcome to NightXOS","NightXOS'a hoş geldiniz"),32);text(t("Ready to personalize your launcher.","Ana ekranınızı kişiselleştirmeye hazırsınız."),18);break;
+                button((theme==1?"✓ ":"")+"Sapphire",()->{theme=1;render();});if(token!=null)button(t("Save cloud preferences","Bulut tercihlerini kaydet"),()->sync(true));break;
+            case 7:text(t("Welcome to NightXOS","NightXOS'a hoş geldiniz"),32);text((tr?"Türkçe":"English")+" • "+(theme==1?"Sapphire":"Liquid Glass"),18);text(t("Ready to personalize your launcher.","Ana ekranınızı kişiselleştirmeye hazırsınız."),18);break;
         }
         button(step==7?t("Finish","Bitir"):t("Continue","Devam"),()->{
             if(busy)return;if(step<7){step++;render();return;}
             boolean saved=getSharedPreferences("Home",MODE_PRIVATE).edit().putInt("wall",theme==1?0xff254e9a:0xff8678c9).commit();
-            if(saved)saved=prefs.edit().putBoolean("completed",true).putBoolean("turkish",tr).putInt("theme",theme).commit();
+            if(saved)saved=prefs.edit().remove("pending_step").putBoolean("completed",true).putBoolean("turkish",tr).putInt("theme",theme).commit();
             if(saved){setResult(RESULT_OK);finish();}else Toast.makeText(this,t("Could not save setup","Kurulum kaydedilemedi"),Toast.LENGTH_LONG).show();
         });
-        if(step>0)button(t("Back","Geri"),()->{step--;render();});
+        if(step>0)button(t("Back","Geri"),()->{if(!busy){step--;render();}});
     }
 }
