@@ -12,6 +12,8 @@ final class TelegramSession {
  private final Button connect;
  private boolean visible=true;
  private boolean contactsVisible=false;
+ private boolean callsVisible=false;
+ private int callsGeneration=0;
  private int contactsGeneration=0;
  private final Map<Long,Integer> unread=new HashMap<>();
  private long activeChat;
@@ -52,7 +54,7 @@ final class TelegramSession {
  private String filter="";
  void search(String value){filter=value.toLowerCase(java.util.Locale.ROOT);refresh();}
  private int dp(int n){return Math.round(n*activity.getResources().getDisplayMetrics().density);}
- void setVisible(boolean v){visible=v;contactsVisible=false;contactsGeneration++;if(v)refresh();}
+ void setVisible(boolean v){visible=v;contactsVisible=false;contactsGeneration++;callsVisible=false;callsGeneration++;if(v)refresh();}
  private android.graphics.drawable.GradientDrawable bg(int color,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  private Client client;
  private TdApi.AuthorizationState state;
@@ -90,7 +92,7 @@ final class TelegramSession {
   }else if(state instanceof TdApi.AuthorizationStateWaitPassword){
    prompt("Telegram two-step verification","Enter your Telegram password",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD,v->send(new TdApi.CheckAuthenticationPassword(v)));
   }else if(state instanceof TdApi.AuthorizationStateReady){
-   status="Connected. Loading chats…";refresh();load();if(contactsVisible)showContacts();
+   status="Connected. Loading chats…";refresh();load();if(contactsVisible)showContacts();else if(callsVisible)showCalls();
   }else{status="Additional Telegram authorization required. This state is not supported in this experimental version.";refresh();}
  }
  private interface Submit{void accept(String v);}
@@ -109,6 +111,24 @@ final class TelegramSession {
   next.setOnClickListener(v->{String value=input.getText().toString();if(phone){value=prefix.getText().toString().trim()+value.replaceAll("[ ()-]","");if(!value.matches("[+][1-9][0-9]{6,14}")){input.setError("Enter country code and phone number");return;}}if(value.isEmpty()){input.setError("Required");return;}input.setText("");submit.accept(value);});
   Button cancel=new Button(activity);cancel.setText("Back");panel.addView(cancel);cancel.setOnClickListener(v->dialog.dismiss());
   dialog.setContentView(page);dialog.getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);dialog.show();dialog.getWindow().setLayout(-1,-1);
+ }
+ void showCalls(){
+  callsVisible=true;final int generation=++callsGeneration;
+  rows.removeAllViews();connect.setText("Refresh call history");
+  if(!(state instanceof TdApi.AuthorizationStateReady)){body.setText("Connect Telegram to view call history");connect.setText("Connect Telegram");return;}
+  body.setText("Loading call history…");
+  client.send(new TdApi.SearchCallMessages("",50,false),o->activity.runOnUiThread(()->{
+   if(!callsVisible||generation!=callsGeneration||activity.isFinishing()||!(state instanceof TdApi.AuthorizationStateReady))return;
+   if(!(o instanceof TdApi.FoundMessages)){body.setText("Unable to load call history");return;}
+   TdApi.Message[] messages=((TdApi.FoundMessages)o).messages;
+   body.setText(messages.length==0?"No calls found":"Recent calls · New calls not supported yet");
+   for(TdApi.Message m:messages){if(!(m.content instanceof TdApi.MessageCall))continue;
+    TdApi.MessageCall call=(TdApi.MessageCall)m.content;TextView row=new TextView(activity);row.setTextColor(body.getCurrentTextColor());row.setTextSize(16);row.setPadding(dp(12),dp(12),dp(12),dp(12));
+    String detail=(call.isVideo?"Video":"Voice")+" · "+(m.isOutgoing?"Outgoing":"Incoming")+" · "+call.duration+" s"+"\n"+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(m.date*1000L));
+    row.setText(detail);rows.addView(row);
+    client.send(new TdApi.GetChat(m.chatId),c->activity.runOnUiThread(()->{if(callsVisible&&generation==callsGeneration&&c instanceof TdApi.Chat)row.setText(((TdApi.Chat)c).title+"\n"+detail);}));
+   }
+  }));
  }
  void showContacts(){
   contactsVisible=true; final int generation=++contactsGeneration;
