@@ -9,14 +9,15 @@ import org.json.*;
 
 final class NightOtaRelease {
     private static final String API="https://api.github.com/repos/GameXOS/NightXOS/releases?per_page=20";
+    static URL trustedUrl(String address) throws IOException {
+        URL url=new URL(address);
+        String host=url.getHost();
+        if(!"https".equals(url.getProtocol()) || url.getUserInfo()!=null || !(url.getPort()==-1 || url.getPort()==443) || !("api.github.com".equals(host)||"github.com".equals(host)||"release-assets.githubusercontent.com".equals(host)||"objects.githubusercontent.com".equals(host))) throw new IOException("Untrusted URL");
+        return url;
+    }
     private static InputStream open(String address) throws IOException {
         for(int i=0;i<5;i++){
-            URL url=new URL(address);
-            String host=url.getHost();
-            if(!"https".equals(url.getProtocol()) || url.getUserInfo()!=null ||
-                !(url.getPort()==-1 || url.getPort()==443) ||
-                !("api.github.com".equals(host)||"github.com".equals(host)||"release-assets.githubusercontent.com".equals(host)||"objects.githubusercontent.com".equals(host)))
-                throw new IOException("Untrusted URL");
+            URL url=trustedUrl(address);
             HttpsURLConnection c=(HttpsURLConnection)url.openConnection();
             c.setInstanceFollowRedirects(false);c.setConnectTimeout(15000);c.setReadTimeout(30000);
             c.setRequestProperty("User-Agent","NightXOS-OTA");
@@ -38,7 +39,7 @@ final class NightOtaRelease {
             return out.toByteArray();
         }
     }
-    private static String asset(JSONArray assets,String name)throws JSONException,IOException{
+    static String asset(JSONArray assets,String name)throws JSONException,IOException{
         String result=null;
         for(int i=0;i<assets.length();i++){
             JSONObject a=assets.getJSONObject(i);
@@ -49,6 +50,13 @@ final class NightOtaRelease {
         }
         if(result==null||!result.startsWith("https://github.com/GameXOS/NightXOS/releases/download/"))throw new IOException("Missing asset");
         return result;
+    }
+    static long signedSize(JSONObject data)throws JSONException,IOException{
+        Object value=data.get("size");
+        if(!(value instanceof Integer || value instanceof Long))throw new IOException("Invalid size type");
+        long size=((Number)value).longValue();
+        if(size<=0 || size>8L*1024*1024*1024)throw new IOException("Invalid size");
+        return size;
     }
     static File download(File dir,byte[] key,String model,long installed)throws Exception{
         JSONArray releases=new JSONArray(new String(read(API,2097152),java.nio.charset.StandardCharsets.UTF_8));
@@ -68,7 +76,7 @@ final class NightOtaRelease {
             JSONObject data=new JSONObject(new String(manifest,java.nio.charset.StandardCharsets.UTF_8));
             Object version=data.get("version");
             if(!model.equals(data.get("model"))||!(version instanceof Integer||version instanceof Long)||((Number)version).longValue()<=installed)continue;
-            long size=data.getLong("size");
+            long size=signedSize(data);
             if(size<=0||size>8L*1024*1024*1024||size>dir.getUsableSpace()-64L*1024*1024)throw new IOException("Insufficient space or invalid size");
             String image=asset(assets,"night-system.img.gz");
             File tmp=File.createTempFile("night-ota-", ".part",dir);
