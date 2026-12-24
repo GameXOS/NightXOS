@@ -48,6 +48,19 @@ public final class NightRecoveryActivity extends Activity {
             i.putExtra(Intent.EXTRA_TITLE,"nightx-diagnostics.txt");
             startActivityForResult(i,901);
         });
+        add(panel,"Back up launcher appearance", () -> {
+            Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/json");
+            i.putExtra(Intent.EXTRA_TITLE,"nightx-appearance.json");
+            startActivityForResult(i,902);
+        });
+        add(panel,"Restore launcher appearance", () -> {
+            Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            i.addCategory(Intent.CATEGORY_OPENABLE);
+            i.setType("application/json");
+            startActivityForResult(i,903);
+        });
         add(panel,"Repair guidance", () -> new android.app.AlertDialog.Builder(this)
             .setTitle("Safe repair")
             .setMessage("Verify the update in Night OTA. Back up personal files using Android settings. For boot failures use official Samsung support and recovery. This screen cannot repair partitions.")
@@ -70,7 +83,42 @@ public final class NightRecoveryActivity extends Activity {
     }
     @Override protected void onActivityResult(int request,int result,Intent data) {
         super.onActivityResult(request,result,data);
-        if(request!=901 || result!=RESULT_OK || data==null || data.getData()==null)return;
+        if(result!=RESULT_OK || data==null || data.getData()==null)return;
+        android.content.SharedPreferences prefs=getSharedPreferences("Home",MODE_PRIVATE);
+        if(request==902){
+            try {
+                int[] values=new int[NightRecoverySettings.KEYS.length];
+                for(int i=0;i<values.length;i++)values[i]=prefs.getInt(NightRecoverySettings.KEYS[i],NightRecoverySettings.DEFAULTS[i]);
+                byte[] bytes=NightRecoverySettings.encode(values).getBytes(StandardCharsets.UTF_8);
+                try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")){
+                    if(out==null)throw new java.io.IOException("No output");
+                    out.write(bytes);
+                }
+                status.setText("Appearance backup exported.");
+            }catch(Exception e){status.setText("Backup failed.");}
+            return;
+        }
+        if(request==903){
+            try(java.io.InputStream in=getContentResolver().openInputStream(data.getData())){
+                if(in==null)throw new java.io.IOException("No input");
+                java.io.ByteArrayOutputStream buffer=new java.io.ByteArrayOutputStream();
+                byte[] chunk=new byte[1024]; int n;
+                while((n=in.read(chunk))!=-1){
+                    if(n==0 || buffer.size()+n>8192)throw new java.io.IOException("Invalid size");
+                    buffer.write(chunk,0,n);
+                }
+                int[] values=NightRecoverySettings.decode(new String(buffer.toByteArray(),StandardCharsets.UTF_8));
+                new android.app.AlertDialog.Builder(this).setTitle("Restore appearance?")
+                    .setMessage("Only four launcher appearance settings will be replaced. Personal files and accounts are unchanged.")
+                    .setNegativeButton("Cancel",null).setPositiveButton("Restore",(d,w)->{
+                        android.content.SharedPreferences.Editor edit=prefs.edit();
+                        for(int i=0;i<values.length;i++)edit.putInt(NightRecoverySettings.KEYS[i],values[i]);
+                        status.setText(edit.commit()?"Appearance restored. Reopen NightHome.":"Restore write failed.");
+                    }).show();
+            }catch(Exception e){status.setText("Invalid backup; no settings changed.");}
+            return;
+        }
+        if(request!=901)return;
         try(OutputStream out=getContentResolver().openOutputStream(data.getData(),"wt")) {
             if(out==null)throw new java.io.IOException("No output");
             out.write(report().getBytes(StandardCharsets.UTF_8));
