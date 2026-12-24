@@ -9,4 +9,4 @@ NightXOS must pair its independently built image with the exact image digest, by
 CI acceptance: verify source revision, license inventory, APK signature, image digest, and matching compatibility metadata. Test only in isolated build/emulator environments. No physical device deployment or host security changes. Until these checks and guest boot tests pass, mark integration experimental and blocked for release.
 
 ## Primary guest base
-Use PixelOS 17 (upstream pixelos package set, overlays_pixelos_onyx_r13). Android 18 package sets are experimental and not interchangeable. Require the exact licensed guest image and matching runtime overlay hashes before packaging or boot validation.
+Use Android 18 developer preview (upstream pixel18 package set, overlays_pixel18_panther_r11) as the primary experimental guest. PixelOS 17 remains an alternative; package sets are not interchangeable. Require the exact licensed guest image and matching runtime overlay hashes before packaging or boot validation.
