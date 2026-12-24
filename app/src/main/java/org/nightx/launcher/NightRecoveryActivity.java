@@ -42,6 +42,8 @@ public final class NightRecoveryActivity extends Activity {
             + "\nAndroid: " + Build.VERSION.RELEASE
             + "\nSecurity patch: " + Build.VERSION.SECURITY_PATCH
             + "\nAvailable storage: " + fs.getAvailableBytes() / 1048576 + " MiB"
+            + "\nInvalid appearance settings: " + invalidSettings().size()
+            + "\nStorage warning: " + (fs.getAvailableBytes()<268435456L?"Low free space":"None")
             + "\nHost recovery unchanged. No partition access.";
     }
     @Override public void onCreate(Bundle state) {
