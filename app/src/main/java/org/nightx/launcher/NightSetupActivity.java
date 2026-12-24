@@ -12,6 +12,40 @@ import android.widget.*;
 
 public final class NightSetupActivity extends Activity {
     private int step;
+    private String token,uid;
+    private boolean busy;
+    private void account(boolean signup){
+        if(busy)return;
+        LinearLayout form=new LinearLayout(this);form.setOrientation(1);
+        EditText email=new EditText(this);email.setHint("NightID email");email.setInputType(33);email.setSaveEnabled(false);form.addView(email);
+        EditText pass=new EditText(this);pass.setHint("NightID password");pass.setInputType(129);pass.setSaveEnabled(false);form.addView(pass);
+        new android.app.AlertDialog.Builder(this).setTitle(signup?"Create NightID":"Sign in to NightID").setView(form)
+            .setNegativeButton("Cancel",null).setPositiveButton("Continue",(d,w)->{
+                String e=email.getText().toString().trim(),p=pass.getText().toString();pass.setText("");
+                if(e.isEmpty()||p.isEmpty()||busy)return;
+                busy=true;
+                new Thread(()->{
+                    try{
+                        org.json.JSONObject result=NightCloudClient.authenticate(e,p,signup);
+                        String access=result.optString("access_token","");
+                        String id=access.isEmpty()?null:result.getJSONObject("user").getString("id");
+                        runOnUiThread(()->{if(isDestroyed())return;busy=false;token=access.isEmpty()?null:access;uid=id;render();Toast.makeText(this,token==null?"Check your email to verify NightID, then sign in.":"NightID signed in",Toast.LENGTH_LONG).show();});
+                    }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"NightID request failed",Toast.LENGTH_LONG).show();}});}
+                }).start();
+            }).show();
+    }
+    private void sync(boolean upload){
+        if(busy||token==null)return;
+        busy=true;String access=token,id=uid;boolean language=tr;int appearance=theme;
+        new Thread(()->{
+            try{
+                org.json.JSONObject row=null;
+                if(upload)NightCloudClient.save(access,id,language,appearance);else row=NightCloudClient.load(access);
+                final org.json.JSONObject result=row;
+                runOnUiThread(()->{if(isDestroyed())return;busy=false;if(result!=null){tr="tr".equals(result.optString("language"));theme="sapphire".equals(result.optString("theme"))?1:0;}render();Toast.makeText(this,upload?"Preferences saved":result==null?"No cloud preferences":"Preferences loaded",Toast.LENGTH_LONG).show();});
+            }catch(Exception ex){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Sync failed. Sign in again if needed.",Toast.LENGTH_LONG).show();}});}
+        }).start();
+    }
     private boolean tr;
     private int theme;
     private LinearLayout panel;
@@ -58,16 +92,19 @@ public final class NightSetupActivity extends Activity {
                 button(t("Open Wi-Fi settings","Wi-Fi ayarlarını aç"),()->external(new Intent(Settings.ACTION_WIFI_SETTINGS)));break;
             case 3:text(t("Google account","Google hesabı"),30);text(t("Sign in only through the official system account screen. Optional.","Yalnızca resmi sistem hesap ekranından giriş yapın. İsteğe bağlı."),18);
                 button(t("Add Google account","Google hesabı ekle"),()->external(new Intent(Settings.ACTION_ADD_ACCOUNT).putExtra(Settings.EXTRA_ACCOUNT_TYPES,new String[]{"com.google"})));break;
-            case 4:text("NightID & NightCloud",30);text(t("Account and cloud integration are not available in this build. No credentials are collected.","Hesap ve bulut bağlantısı bu derlemede hazır değil. Kimlik bilgisi alınmaz."),18);break;
-            case 5:text(t("Privacy & security","Gizlilik ve güvenlik"),30);text(t("Setup saves local appearance preferences only. Existing device security and recovery remain unchanged.","Kurulum yalnızca yerel görünüm tercihlerini kaydeder. Cihaz güvenliği ve recovery korunur."),18);
+            case 4:text("NightID & NightCloud",30);
+                text(t("Optional account. Only theme and language are synced on request.","İsteğe bağlı hesap. Yalnızca tema ve dil isteğinizle eşitlenir."),18);
+                if(token==null){button("Sign in",()->account(false));button("Create NightID",()->account(true));}
+                else{button("Load cloud preferences",()->sync(false));button("Save cloud preferences",()->sync(true));button("Disconnect local session",()->{if(!busy){token=null;uid=null;render();}});}break;
+            case 5:text(t("Privacy & security","Gizlilik ve güvenlik"),30);text(t("Setup saves local preferences. Optional NightCloud sync sends theme and language only. Device security remains unchanged.","Kurulum yerel tercihleri kaydeder. İsteğe bağlı NightCloud yalnızca tema ve dili gönderir. Cihaz güvenliği korunur."),18);
                 button(t("Android security settings","Android güvenlik ayarları"),()->external(new Intent(Settings.ACTION_SECURITY_SETTINGS)));break;
             case 6:text(t("Choose appearance","Görünüm seçin"),30);
                 button((theme==0?"✓ ":"")+"Liquid Glass",()->{theme=0;render();});
-                button((theme==1?"✓ ":"")+"Sapphire",()->{theme=1;render();});break;
+                button((theme==1?"✓ ":"")+"Sapphire",()->{theme=1;render();});if(token!=null)button("Save cloud preferences",()->sync(true));break;
             case 7:text(t("Welcome to NightXOS","NightXOS'a hoş geldiniz"),32);text(t("Ready to personalize your launcher.","Ana ekranınızı kişiselleştirmeye hazırsınız."),18);break;
         }
         button(step==7?t("Finish","Bitir"):t("Continue","Devam"),()->{
-            if(step<7){step++;render();return;}
+            if(busy)return;if(step<7){step++;render();return;}
             boolean saved=getSharedPreferences("Home",MODE_PRIVATE).edit().putInt("wall",theme==1?0xff254e9a:0xff8678c9).commit();
             if(saved)saved=prefs.edit().putBoolean("completed",true).putBoolean("turkish",tr).putInt("theme",theme).commit();
             if(saved){setResult(RESULT_OK);finish();}else Toast.makeText(this,t("Could not save setup","Kurulum kaydedilemedi"),Toast.LENGTH_LONG).show();
