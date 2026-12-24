@@ -6,7 +6,7 @@ import java.net.URL
 import javax.net.ssl.HttpsURLConnection
 import java.util.UUID
 
-internal class NightApi {
+internal class NightApi(private val vault: SessionVault? = null) {
  private val base = "https://kkzgkqxxnyqmkxeisgtm.supabase.co"
  private val key = "sb_publishable_i84E858hDTfwcM3-y8pJ7A_alWeOIHV"
  private var token: String? = null
@@ -63,6 +63,7 @@ internal class NightApi {
   val lifetime = result.getLong("expires_in")
   require(access.isNotBlank() && refresh.isNotBlank() && lifetime in 1..604800)
   check(userId == null || userId == id)
+  vault?.save(JSONObject().put("user_id", id).put("refresh_token", refresh).toString())
   token = access
   refreshToken = refresh
   expiresAt = android.os.SystemClock.elapsedRealtime() + lifetime * 1000
@@ -76,7 +77,25 @@ internal class NightApi {
   }
  }
  @Synchronized
- fun signOut() { token = null; refreshToken = null; expiresAt = 0L; userId = null }
+ fun signOut() {
+  token = null; refreshToken = null; expiresAt = 0L; userId = null
+  vault?.clear()
+ }
+ @Synchronized
+ fun restoreSession(): Boolean {
+  try {
+   val saved = vault?.read() ?: return false
+   val data = JSONObject(saved)
+   userId = UUID.fromString(data.getString("user_id")).toString()
+   val refresh = data.getString("refresh_token")
+   require(refresh.isNotBlank())
+   acceptSession(JSONObject(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))))
+   return true
+  } catch (e: Exception) {
+   signOut()
+   throw e
+  }
+ }
  @Synchronized
  fun revokeSession() {
   try {
