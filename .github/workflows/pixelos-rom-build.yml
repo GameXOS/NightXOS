@@ -1,0 +1,46 @@
+name: PixelOS ROM Build
+on:
+  push:
+    paths:
+      - 'tools/pixelos_build.sh'
+      - '.github/workflows/pixelos-rom-build.yml'
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Verified upstream device codename
+        required: true
+        type: string
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n tools/pixelos_build.sh
+  rom:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: [self-hosted, linux, x64, pixelos-build]
+    timeout-minutes: 1440
+    env:
+      PIXEL_DEVICE: ${{ inputs.device }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check dedicated build storage
+        run: |
+          test -n "$RUNNER_TEMP"
+          free -h
+          df -h "$RUNNER_TEMP"
+          test "$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')" -ge 419430400
+      - name: Compile upstream baseline
+        run: |
+          export PIXEL_WORKSPACE="$RUNNER_TEMP/pixelos-${GITHUB_RUN_ID}"
+          bash tools/pixelos_build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PixelOS-baseline-source-lock
+          path: ${{ runner.temp }}/pixelos-${{ github.run_id }}/nightx-source-lock.xml
+          if-no-files-found: error
