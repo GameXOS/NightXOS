@@ -1,0 +1,37 @@
+name: OneOS Release Input
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/oneos-release-input.yml'
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download pinned upstream release APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir -p input
+          gh api repos/fahadalijaved/OneOS/releases/tags/v0.5.79 > "$RUNNER_TEMP/release.json"
+          jq -e '.tag_name=="v0.5.79" and .draft==false' "$RUNNER_TEMP/release.json"
+          jq -e '[.assets[] | select(.name|endswith(".apk"))] | length==1' "$RUNNER_TEMP/release.json"
+          name=$(jq -r '.assets[] | select(.name|endswith(".apk")) | .name' "$RUNNER_TEMP/release.json")
+          digest=$(jq -r '.assets[] | select(.name|endswith(".apk")) | .digest // ""' "$RUNNER_TEMP/release.json")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          gh release download v0.5.79 --repo fahadalijaved/OneOS --pattern "$name" --output input/OneOS-upstream.apk
+          printf '%s  %s\n' "${digest#sha256:}" input/OneOS-upstream.apk | sha256sum -c -
+          unzip -tq input/OneOS-upstream.apk
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          signer=$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$signer"
+          "$signer" verify --verbose --print-certs input/OneOS-upstream.apk > input/signature.txt
+          sha256sum input/OneOS-upstream.apk > input/SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-0.5.79-upstream-input
+          path: input/
+          if-no-files-found: error
