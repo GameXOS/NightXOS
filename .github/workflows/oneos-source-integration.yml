@@ -69,11 +69,43 @@ jobs:
           grep -Eq '^AndroidVersion\.ApiLevel[[:space:]]*=[[:space:]]*37(\.0)?[[:space:]]*$' "$platform/source.properties"
           jar tf "$platform/android.jar" > "$RUNNER_TEMP/api37-classes.txt"
           grep -Fx android/app/Activity.class "$RUNNER_TEMP/api37-classes.txt"
-      - name: Build upstream read-only probe
+      - name: Verify Android 18 package pins and apply NightXOS label
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          import pathlib,re
+          root=pathlib.Path("app-android")
+          pins=root/"packages/pixel18.sha256"
+          entries={}
+          for line in pins.read_text().splitlines():
+              if not line.strip() or line.lstrip().startswith("#"): continue
+              digest,name=line.split(maxsplit=1)
+              assert re.fullmatch("[a-f0-9]{64}",digest)
+              assert name not in entries
+              entries[name]=digest
+          for name in ("runtime_payload.img","framework_patched.jar","services_patched.jar","OneOSGuest.apk","OneOSPixelSystemUI.apk"):
+              assert name in entries,name
+          assert "overlays_pixel18_panther_r11" in (root/"app/build.gradle.kts").read_text()
+          label=root/"app/src/full/res/values/strings.xml"
+          old='<string name="app_name">OneOS</string>'
+          source=label.read_text()
+          assert source.count(old)==1
+          label.write_text(source.replace(old,'<string name="app_name">NightXOS</string>'))
+          print("Verified upstream pin declarations:",len(entries))
+          PY
+      - name: Build NightXOS full development APK
         working-directory: upstream/app-android
-        run: bash gradlew assembleProbeDebug
+        run: bash gradlew :app:assembleFullDebug -Poneos.packSets=false --stacktrace
+      - name: Collect full APK and attribution
+        run: |
+          mkdir -p output
+          find upstream/app-android/app/build/outputs/apk/full/debug -name '*.apk' -type f -exec cp {} output/ \;
+          test "$(find output -name '*.apk' | wc -l)" -ge 1
+          cp upstream/LICENSE upstream/NOTICE upstream/CREDITS.md output/
+          cp upstream/app-android/packages/pixel18.sha256 output/
+          (cd output && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4
         with:
-          name: OneOS-0.5.79-probe
-          path: upstream/app-android/**/build/outputs/apk/**/*probe*.apk
+          name: NightXOS-OneOS-Full-Experimental
+          path: output/
           if-no-files-found: error
