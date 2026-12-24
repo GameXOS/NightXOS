@@ -10,6 +10,8 @@ internal class NightApi {
  private val base = "https://kkzgkqxxnyqmkxeisgtm.supabase.co"
  private val key = "sb_publishable_i84E858hDTfwcM3-y8pJ7A_alWeOIHV"
  private var token: String? = null
+ private var refreshToken: String? = null
+ private var expiresAt = 0L
  var userId: String? = null
   private set
  private fun request(path: String, body: JSONObject? = null): String {
@@ -31,44 +33,71 @@ internal class NightApi {
    return c.inputStream.bufferedReader().use { it.readText() }
   } finally { c.disconnect() }
  }
+ @Synchronized
  fun requestCode(email: String, createAccount: Boolean = false) {
   signOut()
   request("/auth/v1/otp", JSONObject().put("email",email).put("create_user",createAccount))
  }
+ @Synchronized
  fun verifyCode(email: String, code: String) {
   require(code.matches(Regex("[0-9]{6}")))
   signOut()
   val result = JSONObject(request("/auth/v1/verify", JSONObject().put("email",email).put("token",code).put("type","email")))
-  val id = UUID.fromString(result.getJSONObject("user").getString("id")).toString()
-  token = result.getString("access_token")
-  userId = id
+  acceptSession(result)
  }
+ @Synchronized
  fun signIn(email: String, password: String) {
   signOut()
   val result = JSONObject(request("/auth/v1/token?grant_type=password", JSONObject().put("email",email).put("password",password)))
+  acceptSession(result)
+ }
+ private fun acceptSession(result: JSONObject) {
   val id = UUID.fromString(result.getJSONObject("user").getString("id")).toString()
-  token = result.getString("access_token")
+  val access = result.getString("access_token")
+  val refresh = result.getString("refresh_token")
+  val lifetime = result.getLong("expires_in")
+  require(access.isNotBlank() && refresh.isNotBlank() && lifetime in 1..604800)
+  check(userId == null || userId == id)
+  token = access
+  refreshToken = refresh
+  expiresAt = android.os.SystemClock.elapsedRealtime() + lifetime * 1000
   userId = id
  }
- fun signOut() { token = null; userId = null }
+ private fun ensureSession() {
+  checkNotNull(token)
+  if (android.os.SystemClock.elapsedRealtime() >= expiresAt - 60000) {
+   val refresh = checkNotNull(refreshToken)
+   acceptSession(JSONObject(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))))
+  }
+ }
+ @Synchronized
+ fun signOut() { token = null; refreshToken = null; expiresAt = 0L; userId = null }
+ @Synchronized
  fun revokeSession() {
   try {
-   if (token != null) request("/auth/v1/logout?scope=local", JSONObject())
+   if (token != null) {
+    ensureSession()
+    request("/auth/v1/logout?scope=local", JSONObject())
+   }
   } finally {
    signOut()
   }
  }
+ @Synchronized
  fun contacts(): JSONArray {
-  checkNotNull(token)
+  ensureSession()
   return JSONArray(request("/rest/v1/contacts?accepted=eq.true&select=id,sender_id,recipient_id"))
  }
+ @Synchronized
  fun messages(contact: String): JSONArray {
-  checkNotNull(token)
+  ensureSession()
   val id = UUID.fromString(contact).toString()
   return JSONArray(request("/rest/v1/messages?contact_id=eq.$id&select=id,sender_id,body,created_at&order=created_at.desc&limit=100"))
  }
+ @Synchronized
  fun send(contact: String, body: String) {
   require(body.isNotBlank() && body.length <= 2000)
+  ensureSession()
   request("/rest/v1/messages", JSONObject().put("contact_id",UUID.fromString(contact).toString()).put("sender_id",checkNotNull(userId)).put("body",body))
  }
 }
