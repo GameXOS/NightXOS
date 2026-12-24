@@ -9,7 +9,7 @@ permissions:
 jobs:
   source-integrity:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -70,8 +70,25 @@ jobs:
           sha256sum integration/NightLauncher.apk > integration/SHA256SUMS
           printf '%s\n' "$target" > integration/guest-target.txt
           cp layout.txt integration/
-          printf '%s\n' 'Independent APK payload only; guest image unchanged; runtime integration and boot not verified.' > integration/STATUS.txt
-          rm source.img source.img.gz
+          # Modify only an isolated experimental copy, never a device.
+          rm source.img.gz
+          e2fsck -fn source.img
+          cp --sparse=always source.img night-test.img
+          parent=${target%/*}
+          if debugfs -R "stat $parent" night-test.img 2>/dev/null | grep -q 'Type:'; then
+            echo 'Existing Night app directory; refusing overwrite' >&2
+            exit 1
+          fi
+          debugfs -w -R "mkdir $parent" night-test.img
+          debugfs -w -R "write $apk $target" night-test.img
+          debugfs -R "dump $target integration/readback.apk" night-test.img
+          cmp "$apk" integration/readback.apk
+          rm integration/readback.apk
+          e2fsck -fn night-test.img
+          sha256sum source.img night-test.img > integration/image-checksums.txt
+          printf '%s\n' 'APK written to experimental filesystem copy and read back; Android labels, runtime signature acceptance and boot remain unverified. Modified upstream image not distributed.' > integration/STATUS.txt
+          rm night-test.img
+          rm source.img
           echo 'Integrity verified; redistribution and build approval remain separate.'
       - uses: actions/upload-artifact@v4
         with:
