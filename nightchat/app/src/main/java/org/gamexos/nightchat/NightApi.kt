@@ -117,7 +117,8 @@ internal class NightApi(private val vault: SessionVault? = null) {
  @Synchronized
  fun contacts(): JSONArray {
   ensureSession()
-  return JSONArray(request("/rest/v1/contacts?accepted=eq.true&select=id,sender_id,recipient_id"))
+  val uid = UUID.fromString(checkNotNull(userId)).toString()
+  return JSONArray(request("/rest/v1/contacts?accepted=eq.true&or=(sender_id.eq.$uid,recipient_id.eq.$uid)&select=id,sender_id,recipient_id"))
  }
  @Synchronized
  fun messages(contact: String): JSONArray {
