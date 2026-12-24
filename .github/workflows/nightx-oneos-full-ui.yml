@@ -39,6 +39,41 @@ jobs:
           assert s.count(old)==1
           p.write_text(s.replace(old,'<string name="app_name">NightXOS Experimental</string>'))
           PY
+          python3 - <<'PY'
+          from pathlib import Path
+          base=Path('oneos/app-android/app/src')
+          p=base/'full/res/values/strings_home.xml'
+          s=p.read_text()
+          s=s.replace('<string name="home_overline">OneOS</string>','<string name="home_overline">NightXOS</string>')
+          p.write_text(s)
+          p=base/'main/AndroidManifest.xml'
+          s=p.read_text()
+          assert 'android:icon="@mipmap/ic_launcher"' in s
+          p.write_text(s.replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/nightx_brand_icon"'))
+          d=base/'main/res/drawable'
+          d.mkdir(parents=True,exist_ok=True)
+          (d/'nightx_brand_icon.xml').write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#21163D" android:pathData="M0,0H108V108H0Z"/><path android:fillColor="#BCA2FF" android:pathData="M25,79V29H35L73,65V29H83V79H73L35,43V79Z"/></vector>')
+          p=base/'full/kotlin/com/fahadali/oneos/ui/EditionHome.kt'
+          s=p.read_text()
+          old='        a.menuInflater.inflate(R.menu.home, menu)'
+          assert s.count(old)==1
+          s=s.replace(old,old+'''
+                  menu.add("NightXOS 2.0 • Experimental").setOnMenuItemClickListener {
+                      val card = android.widget.TextView(a)
+                      card.text = "NightXOS 2.0\\nSDK 37 • ARM64\\nCandidate image available\\nBoot compatibility not verified"
+                      card.textSize = 22f
+                      card.setTextColor(0xFFEDE5FF.toInt())
+                      card.setBackgroundColor(0xFF352457.toInt())
+                      card.setPadding(32, 48, 32, 48)
+                      android.app.AlertDialog.Builder(a)
+                          .setTitle("NightXOS candidate")
+                          .setView(card)
+                          .setPositiveButton("Close", null)
+                          .show()
+                      true
+                  }''')
+          p.write_text(s)
+          PY
           git -C oneos diff --check
       - name: Build full upstream UI and test model
         working-directory: oneos/app-android
