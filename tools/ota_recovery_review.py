@@ -6,7 +6,7 @@ MODELS = {"SM-A376B", "SM-A376B/DS", "SM-A155F", "SM-A155F/DS", "SM-A566B", "SM-
 
 def review(model, installed, candidate, backup):
     errors = []
-    if model not in MODELS or candidate.get("model") != model:
+    if model not in MODELS or installed.get("model") != model or candidate.get("model") != model:
         errors.append("model mismatch")
     old, new = installed.get("version"), candidate.get("version")
     if type(old) is not int or type(new) is not int or not 0 < old < new:
@@ -34,6 +34,11 @@ class Tests(unittest.TestCase):
         self.assertIn("invalid version progression", review(self.model,self.new,self.old,self.new)["issues"])
     def test_wrong_model(self):
         self.assertIn("model mismatch", review("SM-A155F",self.old,self.new,self.old)["issues"])
+    def test_wrong_installed_model(self):
+        installed = dict(self.old, model="SM-A155F")
+        self.assertIn("model mismatch", review(self.model, installed, self.new, self.old)["issues"])
+    def test_equal_version(self):
+        self.assertIn("invalid version progression", review(self.model, self.old, self.old, self.old)["issues"])
     def test_missing_backup(self):
         self.assertFalse(review(self.model,self.old,self.new,{})["metadata_consistent"])
 
