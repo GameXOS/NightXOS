@@ -49,5 +49,37 @@ public class Home extends Activity {
  void openFolder(){Set<String> f=folder();ArrayList<ResolveInfo> members=new ArrayList<>();for(ResolveInfo a:apps)if(f.contains(component(a)))members.add(a);String[] names=new String[members.size()];for(int i=0;i<names.length;i++)names[i]=members.get(i).loadLabel(getPackageManager()).toString();AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Night folder").setNegativeButton("Close",null);if(names.length==0)b.setMessage("Long press an app to add it to this folder.");else b.setItems(names,(d,i)->launch(members.get(i)));b.show();}
  void launch(ResolveInfo a){try{startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER).setClassName(a.activityInfo.packageName,a.activityInfo.name).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));}catch(Exception e){Toast.makeText(this,"App unavailable",Toast.LENGTH_SHORT).show();}}
  void fill(String query){String normalizedQuery=query.toLowerCase(Locale.ROOT);grid.removeAllViews();int count=0;int index=0;if(!drawer&&page==0){LinearLayout folderTile=new LinearLayout(this);folderTile.setOrientation(1);folderTile.setGravity(Gravity.CENTER);LinearLayout preview=new LinearLayout(this);preview.setGravity(Gravity.CENTER);int shown=0;Set<String> members=folder();for(ResolveInfo a:apps){if(members.contains(component(a))&&shown++<3){ImageView mini=new ImageView(this);mini.setImageDrawable(appIcon(a));preview.addView(mini,new LinearLayout.LayoutParams(dp(19),dp(19)));}}if(shown==0)preview.addView(label("▦",20));folderTile.addView(preview);folderTile.addView(label(t("Night folder","Night klasörü"),12));folderTile.setBackground(glass(0x554f527e,20));GridLayout.LayoutParams fp=new GridLayout.LayoutParams();fp.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;fp.height=dp(86);grid.addView(folderTile,fp);folderTile.setOnClickListener(v->openFolder());count++;}for(ResolveInfo a:apps){String name=appLabel(a);if(!name.toLowerCase(Locale.ROOT).contains(normalizedQuery))continue;if(!drawer&&index++<Math.max(0,page*columns*4-1))continue;if(!drawer&&count>=columns*4)break;count++;LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);ImageView icon=new ImageView(this);icon.setImageDrawable(appIcon(a));styleIcon(icon);tile.addView(icon,new LinearLayout.LayoutParams(dp(44),dp(44)));TextView text=label(name,11);text.setMaxLines(1);tile.addView(text,new LinearLayout.LayoutParams(-1,dp(24)));GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;p.height=dp(94);grid.addView(tile,p);tile.setOnClickListener(v->{v.animate().scaleX(.92f).scaleY(.92f).setDuration(80).withEndAction(()->{v.setScaleX(1);v.setScaleY(1);launch(a);}).start();});tile.setOnLongClickListener(v->{toggleFolder(a);return true;});}}
- public boolean dispatchTouchEvent(android.view.MotionEvent e){if(e.getAction()==0){startY=e.getY();startX=e.getX();}if(e.getAction()==1&&!drawer&&Math.abs(e.getX()-startX)>dp(100)&&Math.abs(e.getY()-startY)<dp(70)){nextPage(e.getX()<startX?1:-1);return true;}if(e.getAction()==1&&startY-e.getY()>dp(110)&&!drawer){all();return true;}return super.dispatchTouchEvent(e);} public void onBackPressed(){if(drawer||page!=0)home();}
+ boolean pagingGesture=false;
+ boolean gridGestureEligible=false;
+ public boolean dispatchTouchEvent(MotionEvent e){
+  int action=e.getActionMasked();
+  if(action==MotionEvent.ACTION_DOWN){
+   startX=e.getX();startY=e.getY();pagingGesture=false;
+   android.graphics.Rect bounds=new android.graphics.Rect();
+   gridGestureEligible=!drawer&&grid!=null&&grid.getGlobalVisibleRect(bounds)&&bounds.contains((int)e.getRawX(),(int)e.getRawY());
+   if(grid!=null){grid.animate().cancel();grid.setTranslationX(0);grid.setAlpha(1);}
+  }
+  float dx=e.getX()-startX,dy=e.getY()-startY;
+  if(action==MotionEvent.ACTION_MOVE&&gridGestureEligible&&e.getPointerCount()==1){
+   int slop=ViewConfiguration.get(this).getScaledTouchSlop();
+   if(!pagingGesture&&Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*1.5f){
+    MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();pagingGesture=true;
+   }
+   if(pagingGesture){
+    boolean edge=(dx>0&&page==0)||(dx<0&&page>=pageCount()-1);
+    grid.setTranslationX(edge?dx*.25f:dx);return true;
+   }
+  }
+  if(pagingGesture&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){
+   pagingGesture=false;gridGestureEligible=false;
+   int delta=dx<0?1:-1;
+   if(action==MotionEvent.ACTION_UP&&Math.abs(dx)>Math.max(dp(56),grid.getWidth()*.25f)&&page+delta>=0&&page+delta<pageCount()){
+    final GridLayout outgoing=grid;
+    outgoing.animate().translationX(delta>0?-outgoing.getWidth():outgoing.getWidth()).setDuration(150).withEndAction(()->{if(grid==outgoing&&!isFinishing())nextPage(delta);}).start();
+   }else grid.animate().translationX(0).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
+   return true;
+  }
+  if(action==MotionEvent.ACTION_UP&&startY-e.getY()>dp(110)&&!drawer){all();return true;}
+  return super.dispatchTouchEvent(e);
+ } public void onBackPressed(){if(drawer||page!=0)home();}
 }
