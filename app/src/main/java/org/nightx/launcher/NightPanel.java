@@ -42,6 +42,15 @@ final class NightPanel {
                 () -> open(home, Settings.ACTION_SOUND_SETTINGS));
         add(home, body, home.t("Launcher colors", "Başlatıcı renkleri"),
                 () -> { dialog.dismiss(); home.wallpaper(); });
+        add(home, body, "Night Desktop", () -> {
+            dialog.dismiss();
+            try { home.startActivity(new Intent(home, NightDesktop.class)); }
+            catch (ActivityNotFoundException | SecurityException e) {
+                Toast.makeText(home, home.t("Desktop unavailable", "Masaüstü kullanılamıyor"), Toast.LENGTH_SHORT).show();
+            }
+        });
+        add(home, body, home.t("Wireless display settings", "Kablosuz ekran ayarları"),
+                () -> open(home, Settings.ACTION_CAST_SETTINGS));
         add(home, body, "Night Settings", () -> { dialog.dismiss(); NightSettings.show(home); });
         add(home, body, home.t("Close", "Kapat"), dialog::dismiss);
         ScrollView scroll = new ScrollView(home);
