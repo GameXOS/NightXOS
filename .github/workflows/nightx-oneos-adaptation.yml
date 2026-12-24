@@ -1,0 +1,85 @@
+name: NightXOS OneOS 0.5.79 Adaptation
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Night18 candidate run
+        required: true
+        default: '51663360453'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Verify NightXOS candidate
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" | jq -e '.conclusion == "success" and .head_branch == "main" and .event == "workflow_dispatch" and (.path | startswith(".github/workflows/night18-source-check.yml"))'
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" -n Night18-guest-candidate-not-boot-verified -D candidate
+          cd candidate
+          sha256sum -c SHA256SUMS
+          gzip -t nightxos-guest.img.gz
+          sha256sum nightxos-guest.img.gz | cut -d ' ' -f1 > candidate.digest
+      - name: Fetch pinned OneOS source
+        run: |
+          git clone https://github.com/fahadalijaved/OneOS.git oneos
+          git -C oneos checkout --detach 9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09
+          grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
+          test -f oneos/LICENSE
+          test -f oneos/NOTICE
+      - name: Build NightXOS candidate verifier
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import pathlib,re
+          p=pathlib.Path('manager/app/src/main/java/org/nightx/manager/MainActivity.java')
+          s=p.read_text()
+          digest=pathlib.Path('candidate/candidate.digest').read_text().strip()
+          assert re.fullmatch('[0-9a-f]{64}',digest)
+          s,n=re.subn(r'EXPECTED="[0-9a-f]{64}"','EXPECTED="'+digest+'"',s)
+          assert n==1
+          s=s.replace('Verify base image SHA-256','Verify NightXOS guest image SHA-256').replace('Base image digest matches','NightXOS candidate digest matches').replace('PixelOS 17  /  ARM64','Night18 candidate / SDK 37')
+          p.write_text(s)
+          PY
+          sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
+          gradle -p manager :app:assembleDebug
+          mkdir -p output
+          cp manager/app/build/outputs/apk/debug/app-debug.apk output/NightXOS-Candidate-Manager.apk
+          cp candidate/candidate.digest output/
+          cp oneos/LICENSE output/OneOS-LICENSE
+          cp oneos/NOTICE output/OneOS-NOTICE
+          printf '%s\n' 'Candidate verifier only. Boot and switching are not verified.' > output/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-candidate-manager
+          path: output/
+          if-no-files-found: error
+      - name: Build upstream OneOS read-only compatibility probe
+        run: |
+          sdkmanager 'platforms;android-37'
+          cd oneos/app-android
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 :core:model:test :app:assembleProbeDebug
+      - uses: actions/upload-artifact@v4
+        with:
+          name: OneOS-0.5.79-compatibility-probe
+          path: |
+            oneos/app-android/app/build/outputs/apk/probe/debug/*.apk
+            oneos/LICENSE
+            oneos/NOTICE
+          if-no-files-found: error
