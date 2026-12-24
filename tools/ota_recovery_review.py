@@ -1,10 +1,15 @@
 """Review metadata only; no update, rollback or device writes."""
 import re
+from collections.abc import Mapping
 import unittest
 
 MODELS = {"SM-A376B", "SM-A376B/DS", "SM-A155F", "SM-A155F/DS", "SM-A566B", "SM-A566B/DS"}
 
 def review(model, installed, candidate, backup):
+    if not isinstance(model, str) or not all(isinstance(record, Mapping) for record in (installed, candidate, backup)):
+        return {'issues':['invalid metadata structure'], 'metadata_consistent':False,
+                'signature_verified':False, 'installation_allowed':False,
+                'recovery_execution_allowed':False}
     errors = []
     if model not in MODELS or installed.get("model") != model or candidate.get("model") != model:
         errors.append("model mismatch")
@@ -39,6 +44,15 @@ class Tests(unittest.TestCase):
         self.assertIn("model mismatch", review(self.model, installed, self.new, self.old)["issues"])
     def test_equal_version(self):
         self.assertIn("invalid version progression", review(self.model, self.old, self.old, self.old)["issues"])
+    def test_malformed_metadata(self):
+        for args in [([], {}, {}, {}), (self.model, None, {}, {}),
+                     (self.model, {}, [], {}), (self.model, {}, {}, 'bad')]:
+            with self.subTest(args=args):
+                result = review(*args)
+                self.assertIn('invalid metadata structure', result['issues'])
+                self.assertFalse(result['metadata_consistent'])
+                self.assertFalse(result['installation_allowed'])
+                self.assertFalse(result['recovery_execution_allowed'])
     def test_missing_backup(self):
         self.assertFalse(review(self.model,self.old,self.new,{})["metadata_consistent"])
 
