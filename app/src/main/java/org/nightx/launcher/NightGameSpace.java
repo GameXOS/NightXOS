@@ -31,6 +31,7 @@ final class NightGameSpace {
         for(int i=0;i<games.size();i++) labels[i]=apps.get(games.get(i));
         AlertDialog.Builder dialog = new AlertDialog.Builder(home).setTitle("Night Game Space")
             .setPositiveButton(home.t("Manage library","Kitaplığı yönet"),(d,w)->manage(home,prefs,all,apps,saved,detected))
+            .setNeutralButton(home.t("Performance","Performans"),(d,w)->showPerformance(home))
             .setNegativeButton(android.R.string.cancel,null);
         if(games.isEmpty()) dialog.setMessage(home.t("No games detected. Add installed games to your library.","Oyun algılanmadı. Yüklü oyunları kitaplığa ekleyin."));
         else dialog.setItems(labels,(d,i)->{
@@ -39,6 +40,30 @@ final class NightGameSpace {
             catch(RuntimeException e){Toast.makeText(home,home.t("Game unavailable","Oyun kullanılamıyor"),0).show();}
         });
         dialog.show();
+    }
+    private static void showPerformance(Home home) {
+        android.app.ActivityManager manager = home.getSystemService(android.app.ActivityManager.class);
+        String memory = home.t("Unavailable","Kullanılamıyor");
+        if (manager != null) {
+            try {
+                android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
+                manager.getMemoryInfo(info);
+                int used = NightEngine.memoryUsedPercent(info.totalMem, info.availMem);
+                if (used >= 0) {
+                    memory = android.text.format.Formatter.formatFileSize(home, info.availMem)
+                        + " / " + android.text.format.Formatter.formatFileSize(home, info.totalMem)
+                        + " (" + used + "% " + home.t("estimated used","tahmini kullanım") + ")";
+                }
+            } catch (RuntimeException ignored) { }
+        }
+        String details = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
+            + "\nAndroid API: " + android.os.Build.VERSION.SDK_INT
+            + "\n" + home.t("Available CPU processors","Erişilebilir işlemci sayısı") + ": " + Runtime.getRuntime().availableProcessors()
+            + "\n" + home.t("Available / total RAM","Kullanılabilir / toplam RAM") + ": " + memory;
+        new AlertDialog.Builder(home).setTitle("Night Performance Center")
+            .setMessage(details)
+            .setPositiveButton(home.t("Refresh","Yenile"),(d,w)->showPerformance(home))
+            .setNegativeButton(android.R.string.cancel,null).show();
     }
     private static void manage(Home home,SharedPreferences prefs,ArrayList<String> all,Map<String,String> apps,Set<String> saved,Set<String> detected){
         String[] labels=new String[all.size()];
