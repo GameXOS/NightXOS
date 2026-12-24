@@ -51,6 +51,13 @@ internal class NightApi {
   userId = id
  }
  fun signOut() { token = null; userId = null }
+ fun revokeSession() {
+  try {
+   if (token != null) request("/auth/v1/logout?scope=local", JSONObject())
+  } finally {
+   signOut()
+  }
+ }
  fun contacts(): JSONArray {
   checkNotNull(token)
   return JSONArray(request("/rest/v1/contacts?accepted=eq.true&select=id,sender_id,recipient_id"))
