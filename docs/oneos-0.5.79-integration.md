@@ -7,3 +7,6 @@ License: Apache-2.0; retain upstream LICENSE, NOTICE, CREDITS and component-spec
 NightXOS must pair its independently built image with the exact image digest, byte size, filesystem format and compatible app/runtime version. The upstream full APK requires matching overlay inputs not distributed in the source repository. Do not substitute overlays from another image or disable validation. The upstream APK is not yet a NightXOS-compatible APK.
 
 CI acceptance: verify source revision, license inventory, APK signature, image digest, and matching compatibility metadata. Test only in isolated build/emulator environments. No physical device deployment or host security changes. Until these checks and guest boot tests pass, mark integration experimental and blocked for release.
+
+## Primary guest base
+Use PixelOS 17 (upstream pixelos package set, overlays_pixelos_onyx_r13). Android 18 package sets are experimental and not interchangeable. Require the exact licensed guest image and matching runtime overlay hashes before packaging or boot validation.
