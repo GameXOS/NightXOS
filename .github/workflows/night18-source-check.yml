@@ -87,8 +87,16 @@ jobs:
           e2fsck -fn night-test.img
           sha256sum source.img night-test.img > integration/image-checksums.txt
           printf '%s\n' 'APK written to experimental filesystem copy and read back; Android labels, runtime signature acceptance and boot remain unverified. Modified upstream image not distributed.' > integration/STATUS.txt
-          rm night-test.img
+          # Validate the actual modified image packaging without distributing it.
           rm source.img
+          gzip -n -1 -c night-test.img > night-test.img.gz
+          gzip -t night-test.img.gz
+          expected=$(sha256sum night-test.img | cut -d ' ' -f 1)
+          actual=$(gzip -dc night-test.img.gz | sha256sum | cut -d ' ' -f 1)
+          test "$expected" = "$actual"
+          sha256sum night-test.img.gz > integration/experimental-package.sha256
+          printf 'Uncompressed SHA256: %s\nCompressed bytes: %s\nRound-trip: PASS\nBoot: NOT TESTED\nDistribution: BLOCKED\n' "$expected" "$(stat -c%s night-test.img.gz)" > integration/package-review.txt
+          rm night-test.img night-test.img.gz
           echo 'Integrity verified; redistribution and build approval remain separate.'
       - uses: actions/upload-artifact@v4
         with:
