@@ -6,13 +6,53 @@ on:
         description: Candidate artifact workflow run ID
         required: true
         type: string
+      dedicated_runtime:
+        description: Run full boot review on configured dedicated runner
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
-concurrency: night18-dedicated-review
+concurrency:
+  group: night18-review-${{ inputs.dedicated_runtime }}
+  cancel-in-progress: true
 jobs:
-  review:
+  hosted-preflight:
     if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE: ${{ inputs.candidate_run }}
+    steps:
+      - name: Verify actual candidate on hosted runner
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE" > run.json
+          jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path|startswith(".github/workflows/night18-source-check.yml"))' run.json
+          gh run download "$CANDIDATE" -n Night18-guest-candidate-not-boot-verified -D candidate
+          (cd candidate && sha256sum -c SHA256SUMS)
+          gzip -t candidate/nightxos-guest.img.gz
+          gzip -dc candidate/nightxos-guest.img.gz > system.img
+          mkdir evidence
+          sha256sum system.img > evidence/raw-image.sha256
+          file system.img | tee evidence/layout.txt
+          e2fsck -fn system.img | tee evidence/filesystem.txt
+          for p in /system/build.prop /build.prop; do
+            debugfs -R "cat $p" system.img 2>/dev/null | grep -E '^ro.build.version.(release|sdk)=' >> evidence/layout.txt || true
+          done
+          if test -c /dev/kvm; then echo 'KVM device present'; else echo 'KVM device absent'; fi | tee evidence/kvm.txt
+          printf '%s\n' 'Integrity checked; boot, reboot and crash tests NOT RUN. Not a signed release review.' | tee evidence/status.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Night18-hosted-preflight-not-boot-verified
+          path: evidence/
+          if-no-files-found: warn
+  review:
+    needs: hosted-preflight
+    if: inputs.dedicated_runtime && github.ref == 'refs/heads/main'
     runs-on: [self-hosted, linux, night18-cuttlefish]
     timeout-minutes: 60
     environment: nightx-image-review
