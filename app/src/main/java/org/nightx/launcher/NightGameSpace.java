@@ -97,11 +97,22 @@ final class NightGameSpace {
             }
             if (!rates.isEmpty()) refresh = rates.toString() + " Hz";
         } catch (RuntimeException ignored) { }
+        String batteryTemperature = home.t("Unavailable","Kullanılamıyor");
+        try {
+            Intent battery = home.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            if (battery != null && battery.hasExtra(android.os.BatteryManager.EXTRA_TEMPERATURE)) {
+                int tenths = battery.getIntExtra(android.os.BatteryManager.EXTRA_TEMPERATURE, Integer.MIN_VALUE);
+                if (tenths != Integer.MIN_VALUE) {
+                    batteryTemperature = String.format(java.util.Locale.getDefault(), "%.1f °C", tenths / 10.0);
+                }
+            }
+        } catch (RuntimeException ignored) { }
         String details = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
             + "\nAndroid API: " + android.os.Build.VERSION.SDK_INT
             + "\n" + home.t("Available CPU processors","Erişilebilir işlemci sayısı") + ": " + Runtime.getRuntime().availableProcessors()
             + "\n" + home.t("Available / total RAM","Kullanılabilir / toplam RAM") + ": " + memory
             + "\n" + home.t("Supported display refresh rates (not FPS)","Desteklenen ekran yenileme hızları (FPS değil)") + ": " + refresh
+            + "\n" + home.t("Battery temperature (not CPU/GPU)","Batarya sıcaklığı (CPU/GPU değil)") + ": " + batteryTemperature
             + "\nOpenGL ES (" + home.t("reported","bildirilen") + "): " + gl
             + "\nVulkan (" + home.t("reported","bildirilen") + "): " + vk
             + "\n" + home.t("Thermal status (not temperature)","Termal durum (sıcaklık değil)") + ": " + thermal;
