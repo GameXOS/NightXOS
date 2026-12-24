@@ -11,6 +11,15 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle :app:assembleDebug
       - name: Verify upstream published image checksum
         run: |
           set -euo pipefail
@@ -44,10 +53,28 @@ jobs:
             done
           fi
           cat layout.txt
+          # Build an independent app payload for the actual guest layout.
+          # Do not rewrite the upstream filesystem or its security metadata.
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          mkdir -p integration
+          if debugfs -R 'stat /system/app' source.img 2>/dev/null | grep -q 'Type: directory'; then
+            target=/system/app/NightLauncher/NightLauncher.apk
+          elif debugfs -R 'stat /app' source.img 2>/dev/null | grep -q 'Type: directory'; then
+            target=/app/NightLauncher/NightLauncher.apk
+          else
+            echo 'No recognized system app directory' >&2
+            exit 1
+          fi
+          cp "$apk" integration/NightLauncher.apk
+          sha256sum integration/NightLauncher.apk > integration/SHA256SUMS
+          printf '%s\n' "$target" > integration/guest-target.txt
+          cp layout.txt integration/
+          printf '%s\n' 'Independent APK payload only; guest image unchanged; runtime integration and boot not verified.' > integration/STATUS.txt
           rm source.img source.img.gz
           echo 'Integrity verified; redistribution and build approval remain separate.'
       - uses: actions/upload-artifact@v4
         with:
-          name: Night18-readonly-layout
-          path: layout.txt
+          name: Night18-guest-app-payload
+          path: integration/
           if-no-files-found: error
