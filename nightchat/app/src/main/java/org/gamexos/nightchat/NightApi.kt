@@ -24,7 +24,7 @@ internal class NightApi(private val vault: SessionVault? = null) {
    c.useCaches = false
    c.setRequestProperty("Cache-Control", "no-store")
    // Auth endpoints must not receive an expired access token during refresh.
-   if (path.startsWith("/rest/v1/") || path.startsWith("/auth/v1/logout")) {
+   if (path.startsWith("/rest/v1/") || path.startsWith("/auth/v1/logout") || path == "/auth/v1/user") {
     c.setRequestProperty("Authorization", "Bearer " + checkNotNull(token))
    }
    if (body != null) {
@@ -106,6 +106,13 @@ internal class NightApi(private val vault: SessionVault? = null) {
   } finally {
    signOut()
   }
+ }
+ @Synchronized
+ fun accountEmail(): String {
+  ensureSession()
+  val account = JSONObject(request("/auth/v1/user"))
+  check(UUID.fromString(account.getString("id")).toString() == userId)
+  return account.getString("email")
  }
  @Synchronized
  fun contacts(): JSONArray {
