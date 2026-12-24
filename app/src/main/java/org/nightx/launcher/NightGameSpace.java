@@ -87,10 +87,21 @@ final class NightGameSpace {
                 }
             } catch (RuntimeException ignored) { }
         }
+        String refresh = home.t("Unavailable","Kullanılamıyor");
+        try {
+            android.view.Display display = home.getWindowManager().getDefaultDisplay();
+            java.util.TreeSet<Float> rates = new java.util.TreeSet<>();
+            for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                float hz = mode.getRefreshRate();
+                if (Float.isFinite(hz) && hz > 0) rates.add(hz);
+            }
+            if (!rates.isEmpty()) refresh = rates.toString() + " Hz";
+        } catch (RuntimeException ignored) { }
         String details = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
             + "\nAndroid API: " + android.os.Build.VERSION.SDK_INT
             + "\n" + home.t("Available CPU processors","Erişilebilir işlemci sayısı") + ": " + Runtime.getRuntime().availableProcessors()
             + "\n" + home.t("Available / total RAM","Kullanılabilir / toplam RAM") + ": " + memory
+            + "\n" + home.t("Supported display refresh rates (not FPS)","Desteklenen ekran yenileme hızları (FPS değil)") + ": " + refresh
             + "\nOpenGL ES (" + home.t("reported","bildirilen") + "): " + gl
             + "\nVulkan (" + home.t("reported","bildirilen") + "): " + vk
             + "\n" + home.t("Thermal status (not temperature)","Termal durum (sıcaklık değil)") + ": " + thermal;
