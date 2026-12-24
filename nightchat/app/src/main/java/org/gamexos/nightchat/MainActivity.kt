@@ -209,7 +209,13 @@ class MainActivity : ComponentActivity() {
          OutlinedButton({ tab = "Privacy" }) { Text("Privacy and safety") }
          Row { Text("Sapphire"); Switch(sapphire, { sapphire = it }) }
          Text("Private by default. Blocking and reporting require a connected account.")
-         OutlinedButton({ api.signOut(); otp = ""; otpSent = false; email = ""; connected = false; selected = ""; messages = emptyList(); contacts = emptyList(); draft = ""; preview = false }, enabled = !busy) { Text("Sign out / Return to NightID") }
+         OutlinedButton({ runRequest {
+          connected = false; selected = ""; messages = emptyList(); contacts = emptyList(); draft = ""
+          otp = ""; otpSent = false; email = ""; preview = false
+          try { withContext(Dispatchers.IO) { api.revokeSession() } }
+          catch (e: kotlinx.coroutines.CancellationException) { throw e }
+          catch (e: Exception) { error = "Signed out locally. Server session revocation could not be confirmed." }
+         } }, enabled = !busy) { Text("Sign out / Return to NightID") }
         }
        }
       }
