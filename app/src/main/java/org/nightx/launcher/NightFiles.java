@@ -49,8 +49,8 @@ final class NightFiles {
             .setNeutralButton(home.t("Share", "Paylaş"), (d,w) -> {
                 Intent share = new Intent(Intent.ACTION_SEND).setType(mime)
                     .putExtra(Intent.EXTRA_STREAM, uri)
-                    .setClipData(android.content.ClipData.newRawUri("Document", uri))
                     .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                share.setClipData(android.content.ClipData.newRawUri("Document", uri));
                 try { home.startActivity(Intent.createChooser(share, home.t("Share document", "Belge paylaş"))); }
                 catch (RuntimeException e) { Toast.makeText(home, home.t("Sharing unavailable", "Paylaşım kullanılamıyor"), Toast.LENGTH_SHORT).show(); }
             })
