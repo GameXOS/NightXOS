@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="night_system_name">NightXOS</string>
+    <string name="night_release_channel">Experimental</string>
+    <string name="night_welcome_title">Welcome to NightXOS</string>
+</resources>
