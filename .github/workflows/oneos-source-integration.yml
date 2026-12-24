@@ -22,8 +22,11 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-37'
+      - name: Install required SDK using runner tools
+        run: |
+          test -n "$ANDROID_HOME"
+          command -v sdkmanager
+          sdkmanager 'platforms;android-37'
       - name: Build upstream read-only probe
         working-directory: upstream/app-android
         run: bash gradlew assembleProbeDebug
