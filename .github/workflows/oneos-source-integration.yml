@@ -29,7 +29,12 @@ jobs:
           test -x "$manager"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
-          "$manager" --sdk_root="$sdk" 'platforms;android-37'
+          if ! test -f "$sdk/platforms/android-37/android.jar"; then
+            "$manager" --sdk_root="$sdk" --channel=3 --list > "$RUNNER_TEMP/sdk-packages.txt"
+            grep -E 'platforms;android-37[[:space:]]*\|' "$RUNNER_TEMP/sdk-packages.txt" || { echo "::error::Required API 37 is unavailable from configured SDK repositories"; exit 1; }
+            "$manager" --sdk_root="$sdk" --channel=3 'platforms;android-37'
+          fi
+          test -f "$sdk/platforms/android-37/android.jar"
       - name: Build upstream read-only probe
         working-directory: upstream/app-android
         run: bash gradlew assembleProbeDebug
