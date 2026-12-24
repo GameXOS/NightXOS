@@ -21,7 +21,12 @@ internal class NightApi {
    c.readTimeout = 15000
    c.instanceFollowRedirects = false
    c.setRequestProperty("apikey", key)
-   token?.let { c.setRequestProperty("Authorization", "Bearer " + it) }
+   c.useCaches = false
+   c.setRequestProperty("Cache-Control", "no-store")
+   // Auth endpoints must not receive an expired access token during refresh.
+   if (path.startsWith("/rest/v1/") || path.startsWith("/auth/v1/logout")) {
+    c.setRequestProperty("Authorization", "Bearer " + checkNotNull(token))
+   }
    if (body != null) {
     c.requestMethod = "POST"
     c.doOutput = true
