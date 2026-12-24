@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       runner:
-        description: 'Runner with genuine Android API 37 SDK'
+        description: Runner with genuine Android API 37 SDK
         type: choice
         options:
           - ubuntu-latest
@@ -37,6 +37,7 @@ jobs:
           java-version: '21'
       - name: Install required SDK using runner tools
         run: |
+          set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
@@ -48,15 +49,7 @@ jobs:
             "$manager" --sdk_root="$sdk" --channel=3 'platforms;android-37'
           fi
           test -f "$sdk/platforms/android-37/android.jar"
-          grep -Eq '^AndroidVersion.ApiLevel=37[[:space:]]* upstream read-only probe
-        working-directory: upstream/app-android
-        run: bash gradlew assembleProbeDebug
-      - uses: actions/upload-artifact@v4
-        with:
-          name: OneOS-0.5.79-probe
-          path: upstream/app-android/**/build/outputs/apk/**/*probe*.apk
-          if-no-files-found: error
- "$sdk/platforms/android-37/source.properties"
+          grep -Eq '^AndroidVersion.ApiLevel=37[[:space:]]*$' "$sdk/platforms/android-37/source.properties"
           jar tf "$sdk/platforms/android-37/android.jar" > "$RUNNER_TEMP/api37-classes.txt"
           grep -Fx android/app/Activity.class "$RUNNER_TEMP/api37-classes.txt"
       - name: Build upstream read-only probe
