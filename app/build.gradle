@@ -17,3 +17,8 @@ def generateNightIcon = tasks.register('generateNightIcon') {
  }
 }
 tasks.named('preBuild').configure { dependsOn(generateNightIcon) }
+
+dependencies {
+ testImplementation 'junit:junit:4.13.2'
+ testImplementation 'org.json:json:20240303'
+}
