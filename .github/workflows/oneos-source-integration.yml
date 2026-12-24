@@ -38,22 +38,35 @@ jobs:
       - name: Install required SDK using runner tools
         run: |
           set -euo pipefail
+          trap 'echo "::error::SDK setup failed at line $LINENO: $BASH_COMMAND"' ERR
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
           echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
           echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
-          if ! test -f "$sdk/platforms/android-37.0/android.jar"; then
-            manager=$(find "$sdk/cmdline-tools" -type f -name sdkmanager | sort -V | tail -1)
-            test -x "$manager"
-            "$manager" --sdk_root="$sdk" --install 'cmdline-tools;22.0'
-            manager="$sdk/cmdline-tools/22.0/bin/sdkmanager"
-            test -x "$manager"
+          echo "SDK root: $sdk"
+          ls -la "$sdk/platforms" || true
+          platform=""
+          for candidate in "$sdk/platforms/android-37.0" "$sdk/platforms/android-37"; do
+            if test -s "$candidate/android.jar"; then platform="$candidate"; break; fi
+          done
+          if test -z "$platform"; then
+            manager=$(command -v sdkmanager || true)
+            if test -z "$manager"; then
+              manager=$(find "$sdk/cmdline-tools" -name sdkmanager | sort -V | tail -1)
+            fi
+            test -x "$manager" || { echo "::error::sdkmanager not found"; exit 1; }
+            "$manager" --version
             "$manager" --sdk_root="$sdk" --channel=3 --list > "$RUNNER_TEMP/sdk-packages.txt"
-            grep -E 'platforms;android-37\.0[[:space:]]*\|' "$RUNNER_TEMP/sdk-packages.txt"
-            "$manager" --sdk_root="$sdk" --install 'platforms;android-37.0' 'build-tools;37.0.0'
+            grep -E 'platforms;android-37|cmdline-tools;' "$RUNNER_TEMP/sdk-packages.txt" || true
+            package=$(awk -F'|' '$1 ~ /^[[:space:]]*platforms;android-37(\.0)?[[:space:]]*$/ {gsub(/[[:space:]]/,"",$1); print $1; exit}' "$RUNNER_TEMP/sdk-packages.txt")
+            test -n "$package" || { echo "::error::Neither official API 37 platform is advertised"; exit 1; }
+            "$manager" --sdk_root="$sdk" --channel=3 --install "$package"
+            platform="$sdk/platforms/${package#platforms;}"
           fi
-          platform="$sdk/platforms/android-37.0"
-          test -f "$platform/android.jar"
-          grep -Eq '^AndroidVersion.ApiLevel=37[[:space:]]*$' "$platform/source.properties"
+          echo "Selected platform: $platform"
+          test -s "$platform/android.jar"
+          cat "$platform/source.properties"
+          grep -Eq '^AndroidVersion.ApiLevel[[:space:]]*=[[:space:]]*37[[:space:]]*$' "$platform/source.properties"
           jar tf "$platform/android.jar" > "$RUNNER_TEMP/api37-classes.txt"
           grep -Fx android/app/Activity.class "$RUNNER_TEMP/api37-classes.txt"
       - name: Build upstream read-only probe
