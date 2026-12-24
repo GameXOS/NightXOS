@@ -25,6 +25,7 @@ jobs:
       actions: read
     env:
       GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
       CANDIDATE: ${{ inputs.candidate_run }}
       REVIEW: ${{ inputs.review_run }}
       VERSION: ${{ inputs.version }}
@@ -39,7 +40,7 @@ jobs:
           [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE" > run.json
           jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path|startswith(".github/workflows/night18-source-check.yml"))' run.json
-          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REVIEW" | jq -e '.conclusion=="success" and .head_branch=="main"'
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$REVIEW" | jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path|startswith(".github/workflows/night18-signed-review.yml"))'
           gh run download "$CANDIDATE" -n Night18-guest-candidate-not-boot-verified -D dist
           gh run download "$REVIEW" -n Night18-signed-image-review -D review
           test -n "$REVIEW_KEY"
