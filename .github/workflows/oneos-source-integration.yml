@@ -66,7 +66,7 @@ jobs:
           echo "Selected platform: $platform"
           test -s "$platform/android.jar"
           cat "$platform/source.properties"
-          grep -Eq '^AndroidVersion.ApiLevel[[:space:]]*=[[:space:]]*37[[:space:]]*$' "$platform/source.properties"
+          grep -Eq '^AndroidVersion\.ApiLevel[[:space:]]*=[[:space:]]*37(\.0)?[[:space:]]*$' "$platform/source.properties"
           jar tf "$platform/android.jar" > "$RUNNER_TEMP/api37-classes.txt"
           grep -Fx android/app/Activity.class "$RUNNER_TEMP/api37-classes.txt"
       - name: Build upstream read-only probe
