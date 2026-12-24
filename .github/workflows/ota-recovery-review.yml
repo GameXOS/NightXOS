@@ -8,3 +8,6 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: python3 tools/ota_recovery_review.py
+      - run: python3 -m venv .ota-venv
+      - run: .ota-venv/bin/pip install cryptography==46.0.5
+      - run: .ota-venv/bin/python tools/night_ota_verify.py
