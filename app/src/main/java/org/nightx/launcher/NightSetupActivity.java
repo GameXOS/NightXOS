@@ -89,7 +89,7 @@ public final class NightSetupActivity extends Activity {
         sessions=new NightSessionStore(this);
         tr=state==null?prefs.getBoolean("turkish",false):state.getBoolean("tr");
         theme=state==null?prefs.getInt("theme",0):state.getInt("theme");
-        step=state==null?(prefs.getBoolean("completed",false)?0:Math.max(0,Math.min(7,prefs.getInt("pending_step",0)))):Math.max(0,Math.min(7,state.getInt("step")));
+        step=state==null?(prefs.getBoolean("completed",false)?0:NightSetupPolicy.clampStep(prefs.getInt("pending_step",0))):NightSetupPolicy.clampStep(state.getInt("step"));
         render();
         resumeSession();
     }
@@ -139,11 +139,11 @@ public final class NightSetupActivity extends Activity {
             case 7:text(t("Welcome to NightXOS","NightXOS'a hoş geldiniz"),32);text((tr?"Türkçe":"English")+" • "+(theme==1?"Sapphire":"Liquid Glass"),18);text(t("Ready to personalize your launcher.","Ana ekranınızı kişiselleştirmeye hazırsınız."),18);break;
         }
         button(step==7?t("Finish","Bitir"):t("Continue","Devam"),()->{
-            if(busy&&!restoring)return;if(step<7){step++;render();return;}
+            if(!NightSetupPolicy.canNavigate(busy,restoring))return;if(step<7){step++;render();return;}
             boolean saved=getSharedPreferences("Home",MODE_PRIVATE).edit().putInt("wall",theme==1?0xff254e9a:0xff8678c9).commit();
             if(saved)saved=prefs.edit().remove("pending_step").putBoolean("completed",true).putBoolean("turkish",tr).putInt("theme",theme).commit();
             if(saved){setResult(RESULT_OK);finish();}else Toast.makeText(this,t("Could not save setup","Kurulum kaydedilemedi"),Toast.LENGTH_LONG).show();
         });
-        if(step>0)button(t("Back","Geri"),()->{if(!busy||restoring){step--;render();}});
+        if(step>0)button(t("Back","Geri"),()->{if(NightSetupPolicy.canNavigate(busy,restoring)){step--;render();}});
     }
 }
