@@ -33,7 +33,11 @@ test -s "$ANDROID_PRODUCT_OUT/system.img"
 test -s "$ANDROID_PRODUCT_OUT/product.img"
 # Do not label a baseline build as NightXOS if its modules were omitted.
 test -s "$ANDROID_PRODUCT_OUT/product/app/NightLauncher/NightLauncher.apk"
-find "$ANDROID_PRODUCT_OUT/product/overlay" -type f -name 'NightBranding.apk' -size +0c | grep -q .
+overlay=$(find "$ANDROID_PRODUCT_OUT/product/overlay" -type f -name 'NightBranding.apk' -size +0c -print -quit)
+test -n "$overlay"
+# Record the actual built APK hashes alongside the partition artifacts.
+mkdir -p "$NIGHT_OUTPUT"
+sha256sum "$ANDROID_PRODUCT_OUT/product/app/NightLauncher/NightLauncher.apk" "$overlay" > "$NIGHT_OUTPUT/built-apps.sha256"
 mkdir -p "$NIGHT_OUTPUT"
 for part in system product; do
     image="$ANDROID_PRODUCT_OUT/$part.img"
@@ -41,4 +45,4 @@ for part in system product; do
     python3 "$root/tools/package_night_system.py" --source "$image" --output "$NIGHT_OUTPUT/night-$part.img.gz" --sha256 "$digest"
 done
 cp nightx-source-lock.xml "$NIGHT_OUTPUT/"
-(cd "$NIGHT_OUTPUT" && sha256sum night-*.img.gz > SHA256SUMS)
+(cd "$NIGHT_OUTPUT" && sha256sum night-*.img.gz > SHA256SUMS && sha256sum -c SHA256SUMS)
