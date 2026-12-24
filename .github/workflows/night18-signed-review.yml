@@ -1,0 +1,87 @@
+name: Night18 Signed Image Review
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Candidate artifact workflow run ID
+        required: true
+        type: string
+permissions:
+  contents: read
+  actions: read
+concurrency: night18-dedicated-review
+jobs:
+  review:
+    if: github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, night18-cuttlefish]
+    timeout-minutes: 60
+    environment: nightx-image-review
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE: ${{ inputs.candidate_run }}
+      NIGHT_CVD_DIR: ${{ vars.NIGHT_CVD_DIR }}
+      NIGHT_CVD_SERIAL: ${{ vars.NIGHT_CVD_SERIAL }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify candidate and run dedicated image test
+        run: |
+          set -euo pipefail
+          [[ "$CANDIDATE" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE" > run.json
+          jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path|startswith(".github/workflows/night18-source-check.yml"))' run.json
+          gh run download "$CANDIDATE" -n Night18-guest-candidate-not-boot-verified -D candidate
+          (cd candidate && sha256sum -c SHA256SUMS)
+          gzip -t candidate/nightxos-guest.img.gz
+          mkdir -p evidence
+          gzip -dc candidate/nightxos-guest.img.gz > evidence/system.img
+          sha256sum evidence/system.img > evidence/raw-image.sha256
+          # A trusted runner adapter must actually boot the supplied raw image,
+          # not a preinstalled guest. No generic emulator fallback is accepted.
+          : "${NIGHT_CVD_DIR:?Dedicated runtime required}"
+          : "${NIGHT_CVD_SERIAL:?Virtual serial required}"
+          adapter="$NIGHT_CVD_DIR/bin/nightx-review-image"
+          test -x "$adapter"
+          test -c /dev/kvm
+          "$adapter" --image "$PWD/evidence/system.img" --serial "$NIGHT_CVD_SERIAL" --output "$PWD/evidence/runtime.json"
+          sha256sum -c evidence/raw-image.sha256
+          raw=$(cut -d ' ' -f1 evidence/raw-image.sha256)
+          jq -e --arg raw "$raw" '.raw_image_sha256==$raw and .emulator_boot=="pass" and .emulator_reboot=="pass" and .crash_regression=="pass" and .selinux=="Enforcing" and .launcher_present==true' evidence/runtime.json
+          rm evidence/system.img
+      - name: Sign independently approved review
+        env:
+          REVIEW_SIGNING_KEY: ${{ secrets.NIGHTX_REVIEW_SIGNING_KEY }}
+          REVIEW_PUBLIC_KEY: ${{ vars.NIGHTX_REVIEW_PUBLIC_KEY }}
+          REDISTRIBUTION: ${{ vars.NIGHT18_REDISTRIBUTION_APPROVED }}
+          SECURITY: ${{ vars.NIGHT18_SECURITY_REVIEW_APPROVED }}
+        run: |
+          set -euo pipefail
+          test "$REDISTRIBUTION" = true
+          test "$SECURITY" = true
+          test -n "$REVIEW_SIGNING_KEY"
+          test -n "$REVIEW_PUBLIC_KEY"
+          mkdir -p review
+          hash=$(sha256sum candidate/nightxos-guest.img.gz | cut -d ' ' -f1)
+          commit=$(jq -r .head_sha run.json)
+          jq --arg hash "$hash" --arg run "$CANDIDATE" --arg commit "$commit" '. + {image_sha256:$hash,candidate_run:$run,commit:$commit,redistribution_approved:true,security_review:"pass"}' evidence/runtime.json > review/review.json
+          umask 077
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s\n' "$REVIEW_SIGNING_KEY" > "$key"
+          printf '%s\n' "$REVIEW_PUBLIC_KEY" > review.pub
+          openssl dgst -sha256 -sign "$key" -out review/review.sig review/review.json
+          openssl dgst -sha256 -verify review.pub -signature review/review.sig review/review.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Night18-signed-image-review
+          path: review/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Night18-review-evidence
+          path: |
+            evidence/runtime.json
+            evidence/raw-image.sha256
+          if-no-files-found: warn
