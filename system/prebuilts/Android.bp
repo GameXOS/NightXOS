@@ -1,0 +1,8 @@
+android_app_import {
+    name: "NightLauncher",
+    apk: "NightLauncher.apk",
+    presigned: true,
+    product_specific: true,
+    privileged: false,
+    dex_preopt: { enabled: false },
+}
