@@ -93,6 +93,13 @@ jobs:
           label.write_text(source.replace(old,'<string name="app_name">NightXOS</string>'))
           print("Verified upstream pin declarations:",len(entries))
           PY
+      - name: Build and stage upstream guest manager for debug
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          sh scripts/build-guest-manager.sh --debug
+          test -s switcher/assets/guest_manager.apk
+          cmp app-android/guest/build/outputs/apk/debug/guest-debug.apk switcher/assets/guest_manager.apk
       - name: Build NightXOS full development APK
         working-directory: upstream/app-android
         run: bash gradlew :app:assembleFullDebug -Poneos.packSets=false --stacktrace
