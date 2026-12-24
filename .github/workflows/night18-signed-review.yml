@@ -31,7 +31,7 @@ jobs:
           [[ "$CANDIDATE" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE" > run.json
           jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path|startswith(".github/workflows/night18-source-check.yml"))' run.json
-          gh run download "$CANDIDATE" -n Night18-guest-candidate-not-boot-verified -D candidate
+          gh run download "$CANDIDATE" --repo "$GITHUB_REPOSITORY" -n Night18-guest-candidate-not-boot-verified -D candidate
           (cd candidate && sha256sum -c SHA256SUMS)
           gzip -t candidate/nightxos-guest.img.gz
           gzip -dc candidate/nightxos-guest.img.gz > system.img
@@ -71,7 +71,7 @@ jobs:
           [[ "$CANDIDATE" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE" > run.json
           jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path|startswith(".github/workflows/night18-source-check.yml"))' run.json
-          gh run download "$CANDIDATE" -n Night18-guest-candidate-not-boot-verified -D candidate
+          gh run download "$CANDIDATE" --repo "$GITHUB_REPOSITORY" -n Night18-guest-candidate-not-boot-verified -D candidate
           (cd candidate && sha256sum -c SHA256SUMS)
           gzip -t candidate/nightxos-guest.img.gz
           mkdir -p evidence
