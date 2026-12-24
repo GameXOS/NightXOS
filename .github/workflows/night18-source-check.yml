@@ -17,5 +17,37 @@ jobs:
           curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --max-time 2100 'https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel7_Android18_DP21.img.gz/download' -o source.img.gz
           echo 'ee241b04ddaf599c4a4f0458279fd810d87d129377bc33a0019896ac2cdba95e  source.img.gz' | sha256sum -c -
           gzip -t source.img.gz
-          rm source.img.gz
+          # Inspect the verified input without mounting or modifying it.
+          df -h .
+          gzip -dc source.img.gz > source.img
+          file source.img | tee layout.txt
+          python3 - <<'PY' | tee -a layout.txt
+          import os, struct
+          with open("source.img", "rb") as f:
+              head = f.read(4096)
+          print("Bytes:", os.path.getsize("source.img"))
+          if head[:4] == bytes.fromhex("3aff26ed"):
+              print("Format: Android sparse image")
+          elif head[1080:1082] == bytes.fromhex("53ef"):
+              print("Format: raw ext filesystem")
+          elif head[1024:1028] == bytes.fromhex("e2e1f5e0"):
+              print("Format: EROFS")
+          elif head[512:520] == b"EFI PART":
+              print("Format: GPT disk")
+          else:
+              print("Format: unclassified; integration blocked pending review")
+          PY
+          if grep -q 'raw ext filesystem' layout.txt; then
+            for p in /build.prop /system/build.prop /system/system/build.prop; do
+              echo "Property path: $p" >> layout.txt
+              debugfs -R "cat $p" source.img 2>/dev/null | grep -E '^ro\.(build\.version\.(release|sdk)|product\.(system\.)?device)=' >> layout.txt || true
+            done
+          fi
+          cat layout.txt
+          rm source.img source.img.gz
           echo 'Integrity verified; redistribution and build approval remain separate.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Night18-readonly-layout
+          path: layout.txt
+          if-no-files-found: error
