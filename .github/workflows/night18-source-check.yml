@@ -6,6 +6,11 @@ on:
       - 'tools/build_bootanimation.py'
       - 'tools/stage_bootanimation.py'
   workflow_dispatch:
+    inputs:
+      retain_image:
+        description: Retain candidate only with approved redistribution scope
+        type: boolean
+        default: false
 permissions:
   contents: read
 jobs:
@@ -47,6 +52,8 @@ jobs:
           python3 tools/build_bootanimation.py out/bootanimation.zip
           python3 tools/stage_bootanimation.py out/bootanimation.zip out/bootanimation-review.zip
       - name: Verify upstream published image checksum
+        env:
+          REDISTRIBUTION_APPROVED: ${{ vars.NIGHT18_REDISTRIBUTION_APPROVED }}
         run: |
           set -euo pipefail
           curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --max-time 2100 'https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel7_Android18_DP21.img.gz/download' -o source.img.gz
@@ -159,10 +166,27 @@ jobs:
           test "$expected" = "$actual"
           sha256sum night-test.img.gz > integration/experimental-package.sha256
           printf 'Uncompressed SHA256: %s\nCompressed bytes: %s\nRound-trip: PASS\nBoot: NOT TESTED\nDistribution: BLOCKED\n' "$expected" "$(stat -c%s night-test.img.gz)" > integration/package-review.txt
-          rm night-test.img night-test.img.gz
+          rm night-test.img
+          if [ "${{ inputs.retain_image }}" = "true" ]; then
+            test "$REDISTRIBUTION_APPROVED" = "true"
+            mkdir -p candidate
+            mv night-test.img.gz candidate/nightxos-guest.img.gz
+            (cd candidate && sha256sum nightxos-guest.img.gz > SHA256SUMS)
+            cp integration/package-review.txt integration/bootanimation-status.txt candidate/
+          else
+            rm night-test.img.gz
+          fi
           echo 'Integrity verified; redistribution and build approval remain separate.'
       - uses: actions/upload-artifact@v4
         with:
           name: Night18-guest-app-payload
           path: integration/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: inputs.retain_image == true
+        with:
+          name: Night18-guest-candidate-not-boot-verified
+          path: candidate/
+          retention-days: 3
+          compression-level: 0
           if-no-files-found: error
