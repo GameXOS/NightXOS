@@ -9,7 +9,7 @@ NightXOS currently provides Android application-level prototypes, not a bootable
 - Separate lock screen preview, Control Center and Night UI applications.
 - Boot animation asset.
 
-Primary target: Samsung SM-A376B/DS. Primary guest base: PixelOS 17 (OneOS pixelos package set). Android 18 is experimental only. Owner reports successful guest boots through OneOS; native ROM compatibility, exact image digest, kernel/runtime integration and system-wide lock screen replacement remain unverified. Preserve the host kernel and recovery.
+Primary target: Samsung SM-A376B/DS. Primary guest base: Android 18 developer preview (OneOS pixel18 package set). PixelOS 17 remains an alternative. Owner reports successful guest boots through OneOS; native ROM compatibility, exact image digest, kernel/runtime integration and system-wide lock screen replacement remain unverified. Preserve the host kernel and recovery.
 
 ## Verification
 
