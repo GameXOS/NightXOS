@@ -84,6 +84,12 @@ jobs:
           p.write_text(s)
           PY
           git -C oneos diff --check
+      - name: Build and stage upstream debug guest manager
+        working-directory: oneos
+        run: |
+          chmod +x app-android/gradlew
+          sh scripts/build-guest-manager.sh --debug
+          test -s switcher/assets/guest_manager.apk
       - name: Build full upstream UI and test model
         working-directory: oneos/app-android
         run: |
