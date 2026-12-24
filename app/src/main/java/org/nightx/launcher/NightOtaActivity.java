@@ -14,7 +14,7 @@ public final class NightOtaActivity extends Activity {
     private final Uri[] files = new Uri[3];
     private final Button[] pickers = new Button[3];
     private TextView status;
-    private Button verify;
+    private Button verify, online;
     private boolean busy;
     private final String[] labels = {"Signed manifest", "Detached signature", "System image"};
     @Override public void onCreate(Bundle state) {
@@ -45,6 +45,7 @@ public final class NightOtaActivity extends Activity {
         verify.setText("Verify update");
         verify.setOnClickListener(v -> check());
         layout.addView(verify);
+        online=new Button(this);online.setText("Check and download update");online.setOnClickListener(v -> download());layout.addView(online);
         setContentView(layout);
         refresh();
     }
@@ -59,6 +60,7 @@ public final class NightOtaActivity extends Activity {
         }
     }
     private void refresh() {
+        online.setEnabled(!busy);
         for(Button b:pickers) b.setEnabled(!busy);
         verify.setEnabled(!busy && files[0]!=null && files[1]!=null && files[2]!=null);
     }
@@ -72,6 +74,25 @@ public final class NightOtaActivity extends Activity {
             }
             return out.toByteArray();
         }
+    }
+    private void download() {
+        if(busy || Build.VERSION.SDK_INT<33)return;
+        busy=true;refresh();status.setText("Checking GitHub Releases...");
+        new Thread(() -> {
+            String result;
+            try {
+                byte[] key=bounded(getAssets().open("ota/trusted-ed25519.pub"),32);
+                Properties config=new Properties();
+                try(InputStream in=getAssets().open("ota/installed.properties")){config.load(in);}
+                String model=config.getProperty("model");
+                long version=Long.parseLong(config.getProperty("version"));
+                if(!Build.MODEL.equals(model)||version<=0)throw new IOException("Invalid build configuration");
+                File file=NightOtaRelease.download(getFilesDir(),key,model,version);
+                result=file==null?"No compatible signed update found.":"Verified download saved. Installation disabled.";
+            }catch(Exception e){result="Update unavailable or rejected.";}
+            final String message=result;
+            runOnUiThread(()->{if(!isDestroyed()){busy=false;status.setText(message);refresh();}});
+        },"night-ota-download").start();
     }
     private void check() {
         if(busy) return;
