@@ -14,11 +14,10 @@ public final class NightSetupActivity extends Activity {
     private int step;
     private String token,uid;
     private boolean busy, restoring;
-    private static final java.util.concurrent.ExecutorService SESSION_QUEUE = java.util.concurrent.Executors.newSingleThreadExecutor();
     private NightSessionStore sessions;
     private void resumeSession(){
         if(busy)return;busy=true;restoring=true;
-        SESSION_QUEUE.execute(()->{
+        NightSetupQueue.execute(()->{
             try{
                 String saved=sessions.load();
                 if(saved==null){runOnUiThread(()->{if(!isDestroyed()){busy=false;restoring=false;render();}});return;}
@@ -31,7 +30,7 @@ public final class NightSetupActivity extends Activity {
     }
     private void signOut(){
         if(busy||token==null)return;busy=true;String access=token;
-        SESSION_QUEUE.execute(()->{
+        NightSetupQueue.execute(()->{
             try{NightCloudClient.logout(access);sessions.clear();
                 runOnUiThread(()->{if(!isDestroyed()){busy=false;token=null;uid=null;render();}});
             }catch(Exception e){runOnUiThread(()->{if(!isDestroyed()){busy=false;Toast.makeText(this,"Server logout failed. Retry online.",Toast.LENGTH_LONG).show();}});}
@@ -47,7 +46,7 @@ public final class NightSetupActivity extends Activity {
                 String e=email.getText().toString().trim(),p=pass.getText().toString();pass.setText("");
                 if(e.isEmpty()||p.isEmpty()||busy)return;
                 busy=true;
-                SESSION_QUEUE.execute(()->{
+                NightSetupQueue.execute(()->{
                     try{
                         org.json.JSONObject result=NightCloudClient.authenticate(e,p,signup);
                         String access=result.optString("access_token","");
@@ -61,7 +60,7 @@ public final class NightSetupActivity extends Activity {
     private void sync(boolean upload){
         if(busy||token==null)return;
         busy=true;String access=token,id=uid;boolean language=tr;int appearance=theme;
-        SESSION_QUEUE.execute(()->{
+        NightSetupQueue.execute(()->{
             try{
                 org.json.JSONObject row=null;
                 String saved=sessions.load();
