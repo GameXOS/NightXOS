@@ -56,10 +56,44 @@ final class NightGameSpace {
                 }
             } catch (RuntimeException ignored) { }
         }
+        android.content.pm.PackageManager pm = home.getPackageManager();
+        android.app.ActivityManager am = home.getSystemService(android.app.ActivityManager.class);
+        String gl = home.t("Unavailable","Kullanılamıyor");
+        if (am != null) {
+            try {
+                android.content.pm.ConfigurationInfo config = am.getDeviceConfigurationInfo();
+                if (config != null && config.reqGlEsVersion > 0) gl = config.getGlEsVersion();
+            } catch (RuntimeException ignored) { }
+        }
+        String vk = home.t("Not reported","Bildirilmedi");
+        try {
+            for (android.content.pm.FeatureInfo feature : pm.getSystemAvailableFeatures()) {
+                if (feature != null && "android.hardware.vulkan.version".equals(feature.name) && feature.version > 0) {
+                    int v = feature.version;
+                    vk = (v >>> 22) + "." + ((v >>> 12) & 1023) + "." + (v & 4095);
+                    break;
+                }
+            }
+        } catch (RuntimeException ignored) { }
+        String thermal = home.t("Unavailable","Kullanılamıyor");
+        if (android.os.Build.VERSION.SDK_INT >= 29) {
+            try {
+                android.os.PowerManager power = home.getSystemService(android.os.PowerManager.class);
+                if (power != null) {
+                    int status = power.getCurrentThermalStatus();
+                    String[] levels = {"None","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
+                    String[] trLevels = {"Yok","Hafif","Orta","Ciddi","Kritik","Acil","Kapanma"};
+                    if (status >= 0 && status < levels.length) thermal = home.t(levels[status],trLevels[status]);
+                }
+            } catch (RuntimeException ignored) { }
+        }
         String details = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
             + "\nAndroid API: " + android.os.Build.VERSION.SDK_INT
             + "\n" + home.t("Available CPU processors","Erişilebilir işlemci sayısı") + ": " + Runtime.getRuntime().availableProcessors()
-            + "\n" + home.t("Available / total RAM","Kullanılabilir / toplam RAM") + ": " + memory;
+            + "\n" + home.t("Available / total RAM","Kullanılabilir / toplam RAM") + ": " + memory
+            + "\nOpenGL ES (" + home.t("reported","bildirilen") + "): " + gl
+            + "\nVulkan (" + home.t("reported","bildirilen") + "): " + vk
+            + "\n" + home.t("Thermal status (not temperature)","Termal durum (sıcaklık değil)") + ": " + thermal;
         new AlertDialog.Builder(home).setTitle("Night Performance Center")
             .setMessage(details)
             .setPositiveButton(home.t("Refresh","Yenile"),(d,w)->showPerformance(home))
