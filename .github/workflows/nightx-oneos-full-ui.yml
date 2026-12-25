@@ -108,7 +108,7 @@ jobs:
           for module in ('app','guest'):
               p=Path('oneos/app-android')/module/'build.gradle.kts'
               s=p.read_text()
-              s=s.replace('exclude(group = "androidx.core", module = "core-ktx")','')
+              s=s.replace('    exclude(group = "androidx.core", module = "core-ktx")\n','')
               s=s.replace('dependencies {','dependencies {\n    implementation("androidx.core:core-ktx:1.13.1") { exclude(group = "androidx.core", module = "core") }',1)
               p.write_text(s)
           PY
