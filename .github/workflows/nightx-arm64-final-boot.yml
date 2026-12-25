@@ -241,6 +241,50 @@ jobs:
           debugfs -R "stat /system/apex/com.google.android.compos.apex" "$work/signed/system.img" > "$report/apex-compos-after.txt" 2>&1
           grep -q 'File not found' "$report/apex-compos-after.txt"
           test -s "$report/duplicate-apex-sha256.txt"
+          # Run 51838858227: netbpfload aborts on a missing ring-buffer BPF object.
+          # Use only the pinned official emulator system as a candidate donor.
+          bpf=/system/etc/bpf/bpfRingbufProg.bpf
+          img="$work/signed/system.img"
+          debugfs -R "stat $bpf" "$img" > "$report/bpf-before.txt" 2>&1
+          if grep -q 'File not found' "$report/bpf-before.txt"; then
+            donor="$work/partitions/system_a.img"
+            mkdir -p "$work/bpf-donor"
+            if file "$donor" | grep -qi erofs; then
+              fsck.erofs --extract="$work/bpf-donor" "$donor" > "$report/bpf-donor-extract.txt" 2>&1
+              src="$work/bpf-donor$bpf"
+              test -s "$src" || src="$work/bpf-donor/etc/bpf/bpfRingbufProg.bpf"
+            else
+              src="$work/bpf-donor/bpfRingbufProg.bpf"
+              debugfs -R "dump $bpf $src" "$donor" || true
+              if [[ ! -s "$src" ]]; then
+                debugfs -R "dump /etc/bpf/bpfRingbufProg.bpf $src" "$donor"
+              fi
+            fi
+            if [[ ! -s "$src" ]]; then
+              echo 'BLOCKED: pinned baseline has no matching BPF object; matching platform source required' | tee -a "$report/STATUS.txt"
+              exit 1
+            fi
+            readelf -h "$src" | tee "$report/bpf-elf.txt"
+            grep -Ei 'Machine:.*(BPF|Linux BPF)' "$report/bpf-elf.txt"
+            grep -Ei 'Type:.*REL' "$report/bpf-elf.txt"
+            debugfs -R 'ls -l /system/etc/bpf' "$img" > "$report/bpf-directory.txt" 2>&1
+            # Reuse metadata from an existing BPF object, not an invented label.
+            peer=$(awk '/\.bpf$/ {print $NF; exit}' "$report/bpf-directory.txt")
+            [[ "$peer" =~ ^[A-Za-z0-9_.-]+\.bpf$ ]]
+            debugfs -R "ea_get -f $work/bpf.selinux /system/etc/bpf/$peer security.selinux" "$img"
+            test -s "$work/bpf.selinux"
+            debugfs -w -R "write $src $bpf" "$img"
+            debugfs -w -R "set_inode_field $bpf mode 0100644" "$img"
+            debugfs -w -R "set_inode_field $bpf uid 0" "$img"
+            debugfs -w -R "set_inode_field $bpf gid 0" "$img"
+            debugfs -w -R "ea_set -f $work/bpf.selinux $bpf security.selinux" "$img"
+            debugfs -R "dump $bpf $work/bpf-readback" "$img"
+            cmp "$src" "$work/bpf-readback"
+            sha256sum "$src" "$work/bpf-readback" > "$report/bpf-sha256.txt"
+            echo 'BPF object restored from pinned emulator donor; loader ABI compatibility requires boot validation.' >> "$report/STATUS.txt"
+          else
+            grep -q 'Type: regular' "$report/bpf-before.txt"
+          fi
           e2fsck -fy "$work/signed/system.img" > "$report/mount-repair-fsck.txt" 2>&1 || test "$?" = 1
           e2fsck -fn "$work/signed/system.img" >> "$report/mount-repair-fsck.txt" 2>&1
           "$avb" add_hashtree_footer --image "$work/signed/system.img" --partition_name system --partition_size 6390022144 --hash_algorithm sha256 --algorithm SHA256_RSA4096 --key "$key" --do_not_generate_fec
@@ -409,8 +453,8 @@ jobs:
             kernel=$(find "$HOME" -name kernel.log -print -quit)
             if [[ -n "$kernel" ]]; then
               tail -n 4 "$kernel" || true
-              if [[ $(grep -c "Reboot start, reason: reboot,boringssl-self-check-failed" "$kernel" || true) -ge 2 ]]; then
-                echo "Repeated BoringSSL boot failure; collecting diagnostics"
+              if [[ $(grep -Ec "Reboot start, reason: reboot,(boringssl-self-check-failed|bpfloader-failed)" "$kernel" || true) -ge 2 ]]; then
+                echo "Repeated critical boot failure; collecting diagnostics"
                 timeout 30 stop_cvd || true
                 kill "$launch_pid" 2>/dev/null || true
                 exit 1
