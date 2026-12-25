@@ -1,0 +1,48 @@
+name: NightXOS Persistent APK Signing
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run:
+        description: Successful full UI build run
+        required: true
+        default: '51765914059'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  sign:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: android-actions/setup-android@v3
+      - name: Download tested APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.apk_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and (.path | startswith(".github/workflows/nightx-oneos-full-ui.yml"))'
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name NightXOS-OneOS-full-ui-internal-test --dir input
+          sdkmanager 'build-tools;36.0.0'
+      - name: Sign with persistent certificate
+        env:
+          KEYSTORE: ${{ secrets.NIGHTX_APK_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.NIGHTX_APK_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.NIGHTX_APK_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" && test -n "$KS_PASS" && test -n "$KEY_PASS" || { echo 'Configure persistent APK signing secrets first'; exit 1; }
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$tmp/release.jks"
+          mapfile -t apks < <(find input -name '*.apk' -type f)
+          test "${#apks[@]}" = 1
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          mkdir output
+          "$tools/apksigner" sign --ks "$tmp/release.jks" --ks-key-alias nightxos --ks-pass env:KS_PASS --key-pass env:KEY_PASS --out output/NightXOS-signed-test.apk "${apks[0]}"
+          "$tools/apksigner" verify --print-certs output/NightXOS-signed-test.apk | tee output/certificate.txt
+          grep -F 'certificate SHA-256 digest:' output/certificate.txt >> "$GITHUB_STEP_SUMMARY"
+          echo 'Persistent signing test only; debug build, not approved for public release.' > output/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-persistent-signing-test
+          path: output/
