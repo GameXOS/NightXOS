@@ -1,0 +1,33 @@
+name: NightXOS Unified Runtime
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  profile-audit:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fetch pinned upstream profiles
+        run: |
+          git clone https://github.com/fahadalijaved/OneOS.git upstream
+          git -C upstream checkout --detach 9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09
+      - name: Generate NightXOS runtime compatibility inventory
+        run: |
+          mkdir -p runtime-report
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          phones=json.loads(Path('upstream/docs/devices.json').read_text())['phones']
+          assert phones and len({p['id'] for p in phones}) == len(phones)
+          rows=[]
+          for p in phones:
+              matches=[s for s in p['systems'] if s['image']=='pixel18-panther']
+              rows.append(dict(profile=p['id'], model=p['model'], codename=p['codename'], chip=p['chip'], form=p['form'], upstream_enabled=p['enabled'], upstream_pixel_sets=[s['set'] for s in matches], upstream_systems=p['systems'], nightx_status='review_required' if p['enabled'] and matches else 'no_matching_base_profile', nightx_boot_verified=False, nightx_switch_enabled=False))
+          report=dict(total=len(rows), base_candidates=sum(r['nightx_status']=='review_required' for r in rows), profiles=rows)
+          Path('runtime-report/profiles.json').write_text(json.dumps(report,indent=2))
+          print('Profiles:',report['total'],'Base candidates:',report['base_candidates'])
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-unified-runtime-profile-audit
+          path: runtime-report/
