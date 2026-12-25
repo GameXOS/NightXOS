@@ -90,6 +90,43 @@ jobs:
             if [[ "$raw" == "$RUNNER_TEMP/nightx/"* ]]; then rm -f "$raw"; fi
           done
           printf '%s\n' 'Candidate and baseline staged and inspected. Vendor ABI, VINTF, AVB and boot compatibility not established. No partition substitution or boot attempted.' >> "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
+      - name: Inspect dynamic partitions and vendor compatibility
+        shell: bash
+        run: |
+          cf="$RUNNER_TEMP/cf"
+          work="$RUNNER_TEMP/nightx"
+          report="$GITHUB_WORKSPACE/runtime-report"
+          test -f "$cf/super.img"
+          tool=$(find "$cf" -type f -name lpunpack -print -quit)
+          if [[ -z "$tool" ]]; then
+            sudo apt-get install -y android-sdk-liblp-utils
+            tool=$(command -v lpunpack)
+          fi
+          test -x "$tool"
+          simg2img "$cf/super.img" "$work/super.raw"
+          mkdir -p "$work/partitions"
+          "$tool" "$work/super.raw" "$work/partitions"
+          find "$work/partitions" -type f -exec file {} + > "$report/partition-layout.txt"
+          test -s "$report/partition-layout.txt"
+          for role in system vendor product system_ext; do
+            for part in "$work/partitions/$role.img" "$work/partitions/${role}_a.img"; do
+              [[ -s "$part" ]] || continue
+              stat -c '%n %s' "$part" >> "$report/partition-sizes.txt"
+              if file "$part" | grep -qi 'ext[234] filesystem'; then
+                for prop in /build.prop /system/build.prop /vendor/build.prop; do
+                  debugfs -R "cat $prop" "$part" 2>/dev/null || true
+                done > "$report/$role.properties"
+                debugfs -R 'ls -l /etc/vintf' "$part" > "$report/$role-vintf.txt" 2>&1 || true
+              else
+                echo "$role requires filesystem-specific inspection" >> "$report/compatibility.txt"
+              fi
+              break
+            done
+          done
+          test -s "$report/partition-sizes.txt"
+          stat -c '%s' "$work/candidate.img" > "$report/candidate-size.txt"
+          (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
+          printf '%s\n' 'Dynamic partition extraction completed. Compatibility and boot still require review; no AVB changes or physical installation.' >> "$report/STATUS.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
