@@ -233,6 +233,10 @@ jobs:
           file -L "$cvd_bin" | tee "$report/cvd-architecture.txt"
           grep -Ei 'aarch64|ARM aarch64' "$report/cvd-architecture.txt"
           "$cvd_bin" version | tee "$report/cvd-version.txt"
+          "$cvd_bin" setup --help > "$report/cvd-setup-help.txt" 2>&1
+          timeout 5m "$cvd_bin" setup </dev/null 2>&1 | tee "$report/cvd-setup.txt"
+          id > "$report/runner-groups.txt"
+          ls -l /dev/kvm /dev/net/tun > "$report/runner-devices.txt" 2>&1 || true
           timeout 12m "$cvd_bin" start --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
           for i in $(seq 1 60); do
             if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
