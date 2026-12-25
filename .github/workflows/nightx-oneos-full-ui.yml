@@ -204,12 +204,20 @@ jobs:
           name: NightXOS-guest-manager-debug
           path: oneos/switcher/assets/guest_manager.apk
           if-no-files-found: error
+      - name: Synchronize generated image documentation
+        working-directory: oneos/app-android
+        shell: bash
+        run: |
+          if ! ./gradlew --no-daemon --max-workers=2 :core:model:test --tests '*ImageGuideTest'; then
+            test -s core/model/build/download-images.md
+            cp core/model/build/download-images.md ../docs/download-images.md
+          fi
+          ./gradlew --no-daemon --max-workers=2 :core:model:test --tests '*ImageGuideTest'
       - name: Build full upstream UI and test model
         working-directory: oneos/app-android
-        run: |
-          chmod +x gradlew
-          ./gradlew --no-daemon --max-workers=2 :core:model:test :app:assembleFullDebug 2>&1 | tee ../../full-build.log
         shell: bash
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :core:model:test :app:assembleFullDebug 2>&1 | tee ../../full-build.log
       - name: Collect internal test APK
         run: |
           mkdir output
