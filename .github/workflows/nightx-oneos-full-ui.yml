@@ -6,6 +6,10 @@ on:
         description: Build non-debug signed release candidate (no public deployment)
         type: boolean
         default: false
+      independent_package:
+        description: Experimental independent package migration (emulator only)
+        type: boolean
+        default: false
 permissions:
   contents: read
   packages: read
@@ -295,6 +299,26 @@ jobs:
                   p.write_text(t)
           PY
           git -C oneos diff --check
+      - name: Prepare independent package migration candidate
+        if: inputs.independent_package
+        run: |
+          mkdir -p package-review
+          git -C oneos grep -n -I 'com.fahadali.oneos' -- app-android switcher scripts > package-review/upstream-package-references.txt || test "$?" = 1
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('oneos/app-android/app/build.gradle.kts')
+          s=p.read_text()
+          old='applicationId = "com.fahadali.oneos"'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'applicationId = "com.gamexos.nightxos"'))
+          PY
+          git -C oneos diff --check
+          printf '%s\n' 'Emulator-only package migration; namespace, guest identity and runtime scripts are unchanged. Runtime and report/update routing require separate review. Not approved for public distribution.' > package-review/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.independent_package
+        with:
+          name: NightXOS-package-migration-review
+          path: package-review/
       - name: Prepare persistent release signing
         if: inputs.release_candidate
         env:
@@ -347,6 +371,10 @@ jobs:
           apk=$(find ../../release-output -name '*.apk' -print -quit)
           "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > ../../release-output/certificate.txt
           apkanalyzer manifest debuggable "$apk" | grep -qx false
+          if [[ '${{ inputs.independent_package }}' == true ]]; then
+            apkanalyzer manifest application-id "$apk" | grep -qx com.gamexos.nightxos
+            cp ../../package-review/STATUS.txt ../../release-output/
+          fi
           cp ../LICENSE ../NOTICE ../../release-output/
       - name: Enable emulator KVM access
         run: |
