@@ -1,0 +1,42 @@
+name: NightXOS F-Droid Repository Preview
+on:
+  workflow_dispatch:
+    inputs:
+      signing_run:
+        description: Successful persistent APK signing run ID
+        required: true
+permissions:
+  contents: read
+  actions: read
+jobs:
+  preview:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download signed test APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.signing_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and (.path | startswith(".github/workflows/nightx-persistent-apk-signing.yml"))'
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name NightXOS-persistent-signing-test --dir input
+          test -s input/NightXOS-signed-test.apk
+      - name: Install F-Droid tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y fdroidserver apksigner default-jdk-headless
+      - name: Build private preview index
+        run: |
+          apksigner verify --print-certs input/NightXOS-signed-test.apk
+          mkdir preview
+          cd preview
+          fdroid init
+          cp ../input/NightXOS-signed-test.apk repo/
+          fdroid update --create-metadata
+          test -s repo/index-v1.jar
+          echo 'Private preview only. Ephemeral repository signing key; not suitable for updates or public distribution.' > repo/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-fdroid-private-preview
+          path: preview/repo/
+          if-no-files-found: error
