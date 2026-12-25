@@ -191,19 +191,19 @@ jobs:
                       Thread {
                           val result = runCatching {
                               val md = java.security.MessageDigest.getInstance("SHA-256")
-                              app.contentResolver.openInputStream(uri)!!.use { input ->
+                              java.util.zip.GZIPInputStream(app.contentResolver.openInputStream(uri) ?: error("Cannot open image"), 65536).use { input ->
                                   val buffer = ByteArray(65536)
                                   var total = 0L
                                   while (true) {
                                       val n = input.read(buffer)
                                       if (n < 0) break
                                       total += n
-                                      require(total <= 4L * 1024 * 1024 * 1024)
+                                      require(total <= 7L * 1024 * 1024 * 1024)
                                       md.update(buffer, 0, n)
                                   }
                               }
                               val hash = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-                              if (hash == "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca") "Candidate SHA-256 matches. Boot not verified." else "Image SHA-256 mismatch."
+                              if (hash == "5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b") "Candidate raw image SHA-256 matches. Boot not verified." else "Raw image SHA-256 mismatch. Select the extracted NightXOS candidate img.gz, not the ZIP."
                           }.getOrElse { "Verification failed: " + it.javaClass.simpleName }
                           runOnUiThread { if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show() }
                       }.start()
