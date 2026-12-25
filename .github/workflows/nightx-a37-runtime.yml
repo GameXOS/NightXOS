@@ -6,6 +6,10 @@ on:
         description: Candidate image source run
         required: true
         default: '51663360453'
+      virtual_runtime:
+        description: Run on configured A37-compatible virtual runtime
+        type: boolean
+        default: false
 permissions:
   contents: read
   actions: read
@@ -58,3 +62,39 @@ jobs:
         with:
           name: NightXOS-A37-runtime-preflight
           path: report/
+
+  a37-virtual-runtime:
+    needs: a37-preflight
+    if: inputs.virtual_runtime && github.ref == 'refs/heads/main'
+    runs-on: [self-hosted, linux, night18-cuttlefish]
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
+      NIGHT_CVD_DIR: ${{ vars.NIGHT_CVD_DIR }}
+      NIGHT_CVD_SERIAL: ${{ vars.NIGHT_CVD_SERIAL }}
+    steps:
+      - name: Check virtual runtime prerequisites
+        run: |
+          : "${NIGHT_CVD_DIR:?Virtual runtime directory required}"
+          : "${NIGHT_CVD_SERIAL:?Virtual serial required}"
+          test -c /dev/kvm
+          test -x "$NIGHT_CVD_DIR/bin/nightx-review-image"
+      - name: Boot exact candidate and require rollback evidence
+        run: |
+          set -euo pipefail
+          mkdir -p evidence
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name Night18-guest-candidate-not-boot-verified --dir candidate
+          (cd candidate && sha256sum -c SHA256SUMS)
+          gzip -dc candidate/nightxos-guest.img.gz > "$RUNNER_TEMP/nightx-a37.img"
+          sha256sum "$RUNNER_TEMP/nightx-a37.img" > evidence/raw.sha256
+          "$NIGHT_CVD_DIR/bin/nightx-review-image" --image "$RUNNER_TEMP/nightx-a37.img" --serial "$NIGHT_CVD_SERIAL" --output "$PWD/evidence/runtime.json"
+          sha256sum -c evidence/raw.sha256
+          raw=$(cut -d ' ' -f1 evidence/raw.sha256)
+          jq -e --arg raw "$raw" '.raw_image_sha256==$raw and .emulator_boot=="pass" and .emulator_reboot=="pass" and .crash_regression=="pass" and .rollback=="pass" and .selinux=="Enforcing" and .launcher_present==true' evidence/runtime.json
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-A37-virtual-runtime-evidence
+          path: evidence/
+          if-no-files-found: warn
