@@ -23,7 +23,7 @@ jobs:
           git clone --depth 1 https://github.com/GameXOS/android-cuttlefish.git "$RUNNER_TEMP/cf-source"
           git -C "$RUNNER_TEMP/cf-source" fetch --depth 1 origin 2eb3942aedf18540bd56af57d0a44d5d0884c401
           git -C "$RUNNER_TEMP/cf-source" checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
-          key=$(sed -n 's/.*kApiKey = "\([^"]*\)".*/\1/p' "$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/libs/web/android_build_api_key.cc")
+          key=$(grep 'constexpr absl::string_view kApiKey =' "$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/libs/web/android_build_api_key.cc" | cut -d '"' -f 2)
           test -n "$key"
           echo "::add-mask::$key"
           base="https://androidbuild-pa.googleapis.com/v4/builds/$BUILD_ID/$TARGET/attempts/latest/artifacts"
