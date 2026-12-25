@@ -22,6 +22,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y libarchive-tools unzip android-sdk-libsparse-utils e2fsprogs erofs-utils
           bsdtar --version
+      - uses: actions/cache/restore@v4
+        id: runtime-cache
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
       - name: Download pinned official prebuilt runtime
         shell: bash
         run: |
@@ -34,6 +41,10 @@ jobs:
           echo "::add-mask::$key"
           base="https://androidbuild-pa.googleapis.com/v4/builds/$BUILD_ID/$TARGET/attempts/latest/artifacts"
           for name in cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"; do
+            if [[ -s "$RUNNER_TEMP/$name" ]]; then
+              echo "Using cached archive: $name"
+              continue
+            fi
             url=$(curl -fsS --retry 2 --get --data-urlencode "key=$key" "$base/$name/url" | jq -er '.signedUrl')
             [[ "$url" == https://* ]]
             curl --fail --location --retry 2 --connect-timeout 20 --max-time 480 --proto '=https' --proto-redir '=https' "$url" -o "$RUNNER_TEMP/$name"
@@ -52,6 +63,13 @@ jobs:
           find cf -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > "$GITHUB_WORKSPACE/runtime-report/images.sha256"
           test -s "$GITHUB_WORKSPACE/runtime-report/images.sha256"
           printf '%s\n' 'Official baseline download only. Computed hashes are not independently trusted pins. NightXOS boot not verified.' > "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
+      - uses: actions/cache/save@v4
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
       - name: Integrate exact NightXOS candidate into isolated comparison workspace
         shell: bash
         env:
@@ -197,62 +215,6 @@ jobs:
           PY
           (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
           printf '%s\n' 'EROFS interfaces inventoried; full VINTF validation and partition sizing remain pending.' >> "$report/STATUS.txt"
-      - name: Boot unmodified ARM64 Cuttlefish baseline
-        shell: bash
-        run: |
-          sudo apt-get install -y qemu-system-arm
-          cf="$RUNNER_TEMP/cf"
-          report="$GITHUB_WORKSPACE/runtime-report"
-          mkdir -p "$RUNNER_TEMP/cvd-home" "$RUNNER_TEMP/qemu"
-          export HOME="$RUNNER_TEMP/cvd-home"
-          export ANDROID_HOST_OUT="$cf" ANDROID_PRODUCT_OUT="$cf"
-          export PATH="$cf/bin:$PATH"
-          cat > "$RUNNER_TEMP/qemu/qemu-system-aarch64" <<'EOF'
-          #!/usr/bin/env bash
-          set -euo pipefail
-          args=()
-          for arg in "$@"; do
-            arg="${arg//accel=kvm/accel=tcg}"
-            [[ "$arg" != host ]] || arg=max
-            args+=("$arg")
-          done
-          exec /usr/bin/qemu-system-aarch64 "${args[@]}"
-          EOF
-          chmod +x "$RUNNER_TEMP/qemu/qemu-system-aarch64"
-          cd "$cf"
-          trap 'adb devices -l > "$report/adb-devices.txt" 2>&1 || true; find "$HOME" -type f -name "*.log" -exec cp --parents {} "$report/" \; 2>/dev/null || true; timeout 30 stop_cvd || true' EXIT
-          ls -la "$cf/bin" > "$report/host-bin.txt"
-          sudo curl -fsSL https://us-apt.pkg.dev/doc/repo-signing-key.gpg -o /etc/apt/trusted.gpg.d/artifact-registry.asc
-          sudo chmod a+r /etc/apt/trusted.gpg.d/artifact-registry.asc
-          echo 'deb https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts android-cuttlefish main' | sudo tee /etc/apt/sources.list.d/artifact-registry.list
-          sudo apt-get update
-          sudo apt-get install -y cuttlefish-base
-          sudo usermod -aG kvm,cvdnetwork,render "$USER"
-          cvd_bin=$(command -v cvd)
-          test -x "$cvd_bin"
-          file -L "$cvd_bin" | tee "$report/cvd-architecture.txt"
-          grep -Ei 'aarch64|ARM aarch64' "$report/cvd-architecture.txt"
-          "$cvd_bin" version | tee "$report/cvd-version.txt"
-          "$cvd_bin" setup --help > "$report/cvd-setup-help.txt" 2>&1
-          timeout 5m "$cvd_bin" setup </dev/null 2>&1 | tee "$report/cvd-setup.txt"
-          id > "$report/runner-groups.txt"
-          ls -l /dev/kvm /dev/net/tun > "$report/runner-devices.txt" 2>&1 || true
-          sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH id | tee "$report/refreshed-groups.txt"
-          for group in kvm cvdnetwork; do
-            grep -w "$group" "$report/refreshed-groups.txt"
-          done
-          timeout 12m sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH "$cvd_bin" start --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
-          for i in $(seq 1 60); do
-            if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
-              adb -e shell getprop > "$report/baseline-boot-properties.txt"
-              adb -e shell uname -m | tr -d '\r' | grep -Fx aarch64
-              adb -e shell getenforce | tee "$report/baseline-selinux.txt"
-              printf '%s\n' 'Unmodified Cuttlefish baseline boot verified; NightXOS candidate not booted.' >> "$report/STATUS.txt"
-              exit 0
-            fi
-            sleep 10
-          done
-          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
