@@ -215,6 +215,36 @@ jobs:
           PY
           (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
           printf '%s\n' 'EROFS interfaces inventoried; full VINTF validation and partition sizing remain pending.' >> "$report/STATUS.txt"
+      - name: Validate candidate VINTF and partition capacity
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/nightx"
+          report="$GITHUB_WORKSPACE/runtime-report"
+          cf="$RUNNER_TEMP/cf"
+          mkdir -p "$work/candidate-vintf" "$report/vintf"
+          debugfs -R "rdump /system/etc/vintf $work/candidate-vintf" "$work/candidate.img" > "$report/vintf-extraction.txt" 2>&1
+          test -d "$work/candidate-vintf/vintf"
+          python3 - "$work" "$report" <<'PY'
+          import pathlib, sys, json, xml.etree.ElementTree as ET
+          w,r=map(pathlib.Path,sys.argv[1:])
+          inventory={}
+          for role,root in [('candidate',w/'candidate-vintf'),*[(x,w/'inspect'/x) for x in ('system','vendor','product','system_ext')]]:
+              files=[p for p in root.rglob('*.xml') if 'vintf' in p.parts]
+              inventory[role]=[]
+              for p in files:
+                  node=ET.parse(p).getroot()
+                  inventory[role].append(dict(path=str(p.relative_to(root)),root=node.tag,type=node.get('type'),level=node.get('level'),target_level=node.get('target-level')))
+          assert inventory['candidate'] and inventory['vendor']
+          candidate=(w/'candidate.img').stat().st_size
+          system=(w/'partitions/system_a.img').stat().st_size
+          (r/'vintf/inventory.json').write_text(json.dumps(inventory,indent=2))
+          (r/'vintf/capacity.json').write_text(json.dumps(dict(candidate_raw_bytes=candidate,baseline_system_bytes=system,raw_fits=candidate<=system,compatibility_verified=False,boot_verified=False),indent=2))
+          PY
+          tool=$(find "$cf" -type f -name checkvintf -executable -print -quit)
+          if [[ -n "$tool" ]]; then
+            "$tool" --help > "$report/vintf/checkvintf-help.txt" 2>&1 || true
+          fi
+          printf '%s\n' 'VINTF XML syntax and raw partition capacity inspected; semantic VINTF compatibility and candidate boot remain unverified.' >> "$report/STATUS.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
