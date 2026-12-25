@@ -29,6 +29,8 @@ import androidx.compose.ui.unit.dp
 class MainActivity : ComponentActivity() {
  override fun onCreate(savedInstanceState: Bundle?) {
   super.onCreate(savedInstanceState)
+  // Keep private conversations out of screenshots and recent-task previews.
+  window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE)
   setContent {
    val api = remember { NightApi(SessionVault(applicationContext)) }
    val scope = rememberCoroutineScope()
