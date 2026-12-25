@@ -168,7 +168,11 @@ jobs:
               # Guest code already passed CI with the original narrow port.
               if '/guest/' in str(p):
                   t=re.sub(r'\.seslSetFadingEdgeEnabled\((true|false)(?:,[^\n)]*)?\)',r'.setVerticalFadingEdgeEnabled(\1)',s)
-                  t=re.sub(r'(?m)^[ \t]*(?:if \([^\n]*?\) )?\w+\.sesl(?:SetFadingEdgeColor|SetFadingEdgeWindowBottomAlignment|ForceBottomFadingEdgeClamped)\([^\n]*\)[ \t]*
+                  t=re.sub(r'(?m)^[ \t]*(?:if \([^\n]*?\) )?\w+\.sesl(?:SetFadingEdgeColor|SetFadingEdgeWindowBottomAlignment|ForceBottomFadingEdgeClamped)\([^\n]*\)[ \t]*$', '',t)
+                  t=re.sub(r';[ \t]*\w+\.seslSetFadingEdgeColor\([^\n]*\)', '',t)
+                  if t!=s:
+                      p.write_text(t)
+                  continue
               t=re.sub(r'(?m)^([ \t]*)(?:(\w+)\.)?seslSetFadingEdgeEnabled\(([^;\n]*)\)(;[^\n]*)?$',lambda m:m[1]+(m[2]+'.' if m[2] else '')+'setVerticalFadingEdgeEnabled('+m[3].split(',')[0]+')'+(m[4] or ''),t)
               t=re.sub(r'(?m)^[ \t]*(?:if \([^\n]*?\) )?(?:\w+\.)?sesl(?:SetFadingEdgeColor|SetFadingEdgeWindowBottomAlignment|ForceBottomFadingEdgeClamped|SetAllowTopFadingEdgeWithoutEdgeToEdge)\([^\n]*\)[ \t]*$', '',t)
               t=re.sub(r';[ \t]*\w+\.seslSetFadingEdgeColor\([^\n]*\)', '',t)
