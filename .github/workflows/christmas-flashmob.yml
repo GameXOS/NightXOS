@@ -1,0 +1,43 @@
+name: Merry Christmas Flashmob
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/christmas-flashmob.yml'
+permissions:
+  contents: read
+jobs:
+  bells:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Christmas show and original bell music
+        run: |
+          python3 - <<'PY'
+          import math, wave, struct, time, random
+          random.seed(25)
+          for i in range(12):
+              print(''.join(random.choice(' * ❄ ') for _ in range(42)), flush=True)
+              time.sleep(.2)
+          for i in range(1, 9):
+              print(' '*(20-i)+'*'*(2*i-1))
+          print('                  ||')
+          print('MERRY CHRISTMAS — NightDEV & GameXOS!')
+          rate = 22050
+          notes = [72,79,76,74,81,76,79,72,77,74,69,72,76,81,79,72]
+          beat = .32
+          samples = [0.0]*int(rate*(len(notes)*beat+2))
+          for j,n in enumerate(notes):
+              f = 440*2**((n-69)/12)
+              start = int(j*beat*rate)
+              for k in range(rate):
+                  t = k/rate
+                  samples[start+k] += .24*math.exp(-4*t)*min(1,t*150)*(math.sin(2*math.pi*f*t)+.25*math.sin(2*math.pi*f*2.76*t))
+          with wave.open('christmas-bells.wav','wb') as w:
+              w.setparams((1,2,rate,0,'NONE','not compressed'))
+              w.writeframes(b''.join(struct.pack('<h',int(max(-1,min(1,s))*32767)) for s in samples))
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Christmas-Bells
+          path: christmas-bells.wav
