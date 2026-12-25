@@ -23,7 +23,7 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager --list --channel=3 > sdk-packages.txt
-          sdkmanager 'platforms;android-36'
+          sdkmanager 'platforms;android-36.1'
           echo "Experimental compile SDK 36 compatibility build; target SDK unchanged."
       - name: Fetch pinned OneOS
         run: |
@@ -40,7 +40,7 @@ jobs:
               s=p.read_text()
               old='compileSdk { version = release(37) }'
               assert s.count(old)==1, str(p)
-              p.write_text(s.replace(old,'compileSdk { version = release(36) }'))
+              p.write_text(s.replace(old,'compileSdk { version = release(36) { minorApiLevel = 1 } }'))
           PY
       - name: Resolve published SESL8 compatibility dependencies
         run: |
@@ -74,7 +74,7 @@ jobs:
                   props=dict(line.split('=',1) for line in metadata.splitlines() if '=' in line and not line.startswith('#'))
                   sdk=int(props.get('minCompileSdk','0'))
                   minor=int(props.get('minCompileSdkMinor','0'))
-                  if sdk<36 or (sdk==36 and minor==0):
+                  if sdk<36 or (sdk==36 and minor<=1):
                       chosen=version
                       break
               if chosen is None:
@@ -87,6 +87,20 @@ jobs:
           Path('sesl8-resolved.txt').write_text('\n'.join(pins)+'\n')
           print('\n'.join(pins))
           PY
+          cat >> oneos/app-android/build.gradle.kts <<'EOF'
+
+          // Experimental SDK 36.1 compatibility: keep lifecycle modules aligned.
+          subprojects {
+              configurations.configureEach {
+                  resolutionStrategy.eachDependency {
+                      if (requested.group == "androidx.lifecycle" && requested.version == "2.11.0") {
+                          useVersion("2.10.0")
+                          because("SDK 36.1 compatibility experiment")
+                      }
+                  }
+              }
+          }
+          EOF
       - name: Apply NightXOS branding without changing runtime gates
         run: |
           python3 - <<'PY'
@@ -150,7 +164,7 @@ jobs:
           cp oneos/app-android/app/build/outputs/apk/full/debug/*.apk output/
           cp oneos/LICENSE oneos/NOTICE sesl8-resolved.txt output/
           git -C oneos diff > output/branding.patch
-          printf '%s\n' 'Internal UI test only; compiled against SDK 36, not upstream SDK 37. Original image pins and runtime gates retained. NightXOS guest image not supported for switching. Do not install on a physical device.' > output/STATUS.txt
+          printf '%s\n' 'Internal UI test only; compiled against SDK 36.1, not upstream SDK 37. Original image pins and runtime gates retained. NightXOS guest image not supported for switching. Do not install on a physical device.' > output/STATUS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: NightXOS-OneOS-full-ui-internal-test
