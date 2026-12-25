@@ -222,18 +222,18 @@ jobs:
           cd "$cf"
           trap 'adb devices -l > "$report/adb-devices.txt" 2>&1 || true; find "$HOME" -type f -name "*.log" -exec cp --parents {} "$report/" \; 2>/dev/null || true; timeout 30 stop_cvd || true' EXIT
           ls -la "$cf/bin" > "$report/host-bin.txt"
-          if [[ ! -x "$cf/bin/cvd" ]]; then
-            key=$(grep 'constexpr absl::string_view kApiKey =' "$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/libs/web/android_build_api_key.cc" | cut -d '"' -f 2)
-            echo "::add-mask::$key"
-            base="https://androidbuild-pa.googleapis.com/v4/builds/$BUILD_ID/$TARGET/attempts/latest/artifacts"
-            url=$(curl -fsS --get --data-urlencode "key=$key" "$base/cvd/url" | jq -er '.signedUrl')
-            [[ "$url" == https://* ]]
-            curl -fsSL --proto '=https' --proto-redir '=https' "$url" -o "$cf/bin/cvd"
-            chmod +x "$cf/bin/cvd"
-          fi
-          file -L "$cf/bin/cvd" | tee "$report/cvd-architecture.txt"
+          sudo curl -fsSL https://us-apt.pkg.dev/doc/repo-signing-key.gpg -o /etc/apt/trusted.gpg.d/artifact-registry.asc
+          sudo chmod a+r /etc/apt/trusted.gpg.d/artifact-registry.asc
+          echo 'deb https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts android-cuttlefish main' | sudo tee /etc/apt/sources.list.d/artifact-registry.list
+          sudo apt-get update
+          sudo apt-get install -y cuttlefish-base
+          sudo usermod -aG kvm,cvdnetwork,render "$USER"
+          cvd_bin=$(command -v cvd)
+          test -x "$cvd_bin"
+          file -L "$cvd_bin" | tee "$report/cvd-architecture.txt"
           grep -Ei 'aarch64|ARM aarch64' "$report/cvd-architecture.txt"
-          timeout 12m "$cf/bin/cvd" start --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
+          "$cvd_bin" version | tee "$report/cvd-version.txt"
+          timeout 12m "$cvd_bin" start --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
           for i in $(seq 1 60); do
             if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
               adb -e shell getprop > "$report/baseline-boot-properties.txt"
