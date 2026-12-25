@@ -147,6 +147,63 @@ jobs:
           p.write_text(s)
           PY
           git -C oneos diff --check
+      - name: Port unsupported SESL9 visual APIs to SDK36-compatible widgets
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path('oneos/app-android')
+          for p in root.rglob('*.kt'):
+              if '/src/' not in str(p):
+                  continue
+              s=p.read_text()
+              old=s
+              # Standard Android fading edge is supported by NestedScrollView.
+              s=re.sub(r'\.seslSetFadingEdgeEnabled\((true|false)(?:,[^\n)]*)?\)',r'.setVerticalFadingEdgeEnabled(\1)',s)
+              # SESL9-only visual tuning has no equivalent in SESL8.
+              s=re.sub(r'(?m)^\s*(?:if \([^\n]*?\) )?\w+\.sesl(?:SetFadingEdgeColor|SetFadingEdgeWindowBottomAlignment|ForceBottomFadingEdgeClamped)\([^\n]*\)\s*
+        working-directory: oneos
+        run: |
+          chmod +x app-android/gradlew
+          sh scripts/build-guest-manager.sh --debug
+          test -s switcher/assets/guest_manager.apk
+      - name: Build full upstream UI and test model
+        working-directory: oneos/app-android
+        run: |
+          chmod +x gradlew
+          ./gradlew --no-daemon --max-workers=2 :core:model:test :app:assembleFullDebug
+      - name: Collect internal test APK
+        run: |
+          mkdir output
+          cp oneos/app-android/app/build/outputs/apk/full/debug/*.apk output/
+          cp oneos/LICENSE oneos/NOTICE sesl8-resolved.txt output/
+          git -C oneos diff > output/branding.patch
+          printf '%s\n' 'Internal UI test only; compiled against SDK 36.1, not upstream SDK 37. Original image pins and runtime gates retained. NightXOS guest image not supported for switching. Do not install on a physical device.' > output/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-OneOS-full-ui-internal-test
+          path: output/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-SDK-diagnostics
+          path: sdk-packages.txt
+          if-no-files-found: ignore
+, '',s)
+              s=re.sub(r';\s*\w+\.seslSetFadingEdgeColor\([^\n]*\)', '',s)
+              if s!=old:
+                  p.write_text(s)
+          for p in root.rglob('*.xml'):
+              if '/src/' not in str(p):
+                  continue
+              s=p.read_text()
+              t=re.sub(r'\s+app:seslIsBottomSearchView="[^"]*"','',s)
+              t=t.replace('@drawable/sesl_ic_search_bottom_clear','@android:drawable/ic_menu_close_clear_cancel')
+              if t!=s:
+                  p.write_text(t)
+          PY
+          git -C oneos diff --check
       - name: Build and stage upstream debug guest manager
         working-directory: oneos
         run: |
