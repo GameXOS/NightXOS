@@ -1,26 +1,37 @@
 name: NightXOS ARM64 Virtual Runtime Builder
 on:
   workflow_dispatch:
-    inputs:
-      image_url:
-        description: Official matching ARM64 Cuttlefish image ZIP URL
-        required: true
-      host_url:
-        description: Official matching ARM64 Cuttlefish host archive URL
-        required: true
-      image_sha256:
-        description: Trusted image archive SHA256
-        required: true
-      host_sha256:
-        description: Trusted host archive SHA256
-        required: true
 permissions:
   contents: read
 jobs:
-  baseline:
-    uses: ./.github/workflows/cuttlefish-arm64.yml
-    with:
-      image_url: ${{ inputs.image_url }}
-      host_url: ${{ inputs.host_url }}
-      image_sha256: ${{ inputs.image_sha256 }}
-      host_sha256: ${{ inputs.host_sha256 }}
+  fetch-runtime:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    steps:
+      - name: Fetch pinned GameXOS Cuttlefish fork
+        run: |
+          git clone https://github.com/GameXOS/android-cuttlefish.git cf-source
+          git -C cf-source checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
+      - name: Build official host fetch tool from fork
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y git libc6-dev libcap-dev libclang-dev libgbm-dev libgcc-14-dev libopus-dev libwayland-dev libxml2-dev make protobuf-compiler python3
+          cd cf-source
+          bash tools/buildutils/installbazel.sh
+          cd base/cvd
+          bazel build //cuttlefish/package:cvd
+      - name: Fetch matching ARM64 Android build
+        run: |
+          mkdir -p runtime-report "$RUNNER_TEMP/cf"
+          cf-source/base/cvd/bazel-bin/cuttlefish/package/cvd fetch --default_build=aosp-android-latest-release/aosp_cf_arm64_only_phone-userdebug --target_directory="$RUNNER_TEMP/cf" 2>&1 | tee runtime-report/fetch.log
+          test -x "$RUNNER_TEMP/cf/bin/launch_cvd"
+          file "$RUNNER_TEMP/cf/bin/launch_cvd" | tee runtime-report/architecture.txt
+          grep -Ei 'aarch64|ARM aarch64' runtime-report/architecture.txt
+          find "$RUNNER_TEMP/cf" -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > runtime-report/images.sha256
+          test -s runtime-report/images.sha256
+          printf '%s\n' 'Fetched baseline only; NightXOS boot and rollback not verified.' > runtime-report/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-ARM64-runtime-fetch-report
+          path: runtime-report/
