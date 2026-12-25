@@ -43,10 +43,19 @@ jobs:
                   hat = .035*math.exp(-65*t)*random.uniform(-1,1)
                   lift = min(1, .2+j/48)
                   strings = .10*min(1,t*9)*max(0,1-t)*sum(math.sin(p*d) for d in (.997,1.003,2.001))
+                  # First and second violin sections: legato, tremolo, spiccato and pizzicato.
+                  bow = min(1,t*25)*max(0,1-t/.9)
+                  vibrato = .28*math.sin(2*math.pi*5.7*t)
+                  first_violin = .065*bow*sum(math.sin(h*(2*p+vibrato))/h for h in range(1,5))
+                  second_violin = .07*bow*sum(math.sin(h*(p*.749+vibrato))/h for h in range(1,5))
+                  tremolo = .055*bow*(.6+.4*math.sin(2*math.pi*13*t))*math.sin(2*p)
+                  spiccato = .065*min(1,t*100)*math.exp(-19*t)*sum(math.sin(h*p)/h for h in range(1,5))
+                  pizzicato = .05*math.exp(-24*t)*(math.sin(p)+.35*math.sin(2*p))
+                  viola = .065*bow*(math.sin(p/2)+.3*math.sin(p))
                   cello = .09*min(1,t*8)*max(0,1-t)*math.sin(p/2)
                   lead = .12*math.exp(-2*t)*math.tanh(2.8*math.sin(2*p+.4*math.sin(2*math.pi*5*t)))
                   choir = .07*min(1,t*5)*max(0,1-t)*sum(math.sin(p*h/2)/h for h in (1,2,3,5))
-                  samples[start+k] += min(1,t*150)*(bell+violin+lift*(guitar+kick+snare+hat+strings+cello+lead+choir))
+                  samples[start+k] += min(1,t*150)*(bell+violin+lift*(guitar+kick+snare+hat+strings+cello+lead+choir+first_violin+second_violin+tremolo+spiccato+pizzicato+viola))
           peak = max(abs(s) for s in samples)
           samples = [s*.92/max(peak,.92) for s in samples]
           with wave.open('christmas-rock.wav','wb') as w:
