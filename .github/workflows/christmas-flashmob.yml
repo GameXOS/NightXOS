@@ -9,7 +9,7 @@ permissions:
 jobs:
   bells:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
     steps:
       - name: Christmas show and original bell music
         run: |
@@ -27,7 +27,7 @@ jobs:
           notes = [72,79,76,74,81,76,79,72,77,74,69,72,76,81,79,72]
           beat = .32
           # Original rock arrangement with synthesized strings, guitar and drums.
-          notes = notes * 6
+          notes = notes * 10
           samples = [0.0]*int(rate*(len(notes)*beat+2))
           for j,n in enumerate(notes):
               start = int(j*beat*rate)
@@ -41,13 +41,25 @@ jobs:
                   kick = .18*math.exp(-25*t)*math.sin(2*math.pi*(48*t+2*(1-math.exp(-25*t)))) if j%2==0 else 0
                   snare = .12*math.exp(-22*t)*random.uniform(-1,1) if j%4==2 else 0
                   hat = .035*math.exp(-65*t)*random.uniform(-1,1)
-                  samples[start+k] += min(1,t*150)*(bell+violin+guitar+kick+snare+hat)
+                  lift = min(1, .2+j/48)
+                  strings = .10*min(1,t*9)*max(0,1-t)*sum(math.sin(p*d) for d in (.997,1.003,2.001))
+                  cello = .09*min(1,t*8)*max(0,1-t)*math.sin(p/2)
+                  lead = .12*math.exp(-2*t)*math.tanh(2.8*math.sin(2*p+.4*math.sin(2*math.pi*5*t)))
+                  choir = .07*min(1,t*5)*max(0,1-t)*sum(math.sin(p*h/2)/h for h in (1,2,3,5))
+                  samples[start+k] += min(1,t*150)*(bell+violin+lift*(guitar+kick+snare+hat+strings+cello+lead+choir))
           peak = max(abs(s) for s in samples)
           samples = [s*.92/max(peak,.92) for s in samples]
           with wave.open('christmas-rock.wav','wb') as w:
               w.setparams((1,2,rate,0,'NONE','not compressed'))
               w.writeframes(b''.join(struct.pack('<h',int(max(-1,min(1,s))*32767)) for s in samples))
           PY
+      - name: Add festive spoken chorus and concert mix
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y espeak-ng ffmpeg
+          espeak-ng -v en-us -s 135 -p 65 -w greeting.wav "Merry Christmas! Joy to everyone! Merry Christmas!"
+          ffmpeg -hide_banner -loglevel error -y -i christmas-rock.wav -i greeting.wav -filter_complex '[1:a]volume=0.5,aecho=0.8:0.7:65|130:0.3|0.2,adelay=18000[v];[0:a][v]amix=inputs=2:duration=first:normalize=0,alimiter=limit=0.95' concert.wav
+          mv concert.wav christmas-rock.wav
       - name: Verify WAV output
         run: test -s christmas-rock.wav && ls -lh christmas-rock.wav
       - uses: actions/upload-artifact@v4
