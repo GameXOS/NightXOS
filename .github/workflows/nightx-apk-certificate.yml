@@ -14,6 +14,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
       - name: Download verified build artifact
         env:
           GH_TOKEN: ${{ github.token }}
