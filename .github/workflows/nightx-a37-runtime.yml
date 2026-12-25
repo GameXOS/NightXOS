@@ -1,0 +1,60 @@
+name: NightXOS A37 Runtime Validation
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: Candidate image source run
+        required: true
+        default: '51663360453'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  a37-preflight:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      CANDIDATE_RUN: ${{ inputs.candidate_run }}
+    steps:
+      - name: Validate A37 upstream profile
+        run: |
+          git clone https://github.com/fahadalijaved/OneOS.git upstream
+          git -C upstream checkout --detach 9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09
+          mkdir -p report
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          phones=json.loads(Path('upstream/docs/devices.json').read_text())['phones']
+          p,=[p for p in phones if p['id']=='a37']
+          assert (p['model'],p['codename'],p['chip'])==('SM-A376','a37x','s5e8845')
+          s,=[s for s in p['systems'] if s['image']=='pixel18-panther']
+          assert p['enabled'] and s['set']=='pixel18'
+          Path('report/a37.json').write_text(json.dumps(dict(profile=p,base=s,nightx_boot_verified=False,nightx_switch_enabled=False),indent=2))
+          PY
+      - name: Verify candidate provenance
+        run: |
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > report/source-run.json
+          jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path | startswith(".github/workflows/night18-source-check.yml"))' report/source-run.json
+      - name: Verify exact candidate image
+        run: |
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name Night18-guest-candidate-not-boot-verified --dir candidate
+          cd candidate
+          sha256sum -c SHA256SUMS
+          gzip -t nightxos-guest.img.gz
+          gzip -dc nightxos-guest.img.gz > "$RUNNER_TEMP/nightx-a37.img"
+          sha256sum nightxos-guest.img.gz > ../report/compressed.sha256
+          sha256sum "$RUNNER_TEMP/nightx-a37.img" > ../report/raw.sha256
+          e2fsck -fn "$RUNNER_TEMP/nightx-a37.img" | tee ../report/filesystem.txt
+          debugfs -R 'cat /system/build.prop' "$RUNNER_TEMP/nightx-a37.img" > ../report/build.prop
+          grep -q '^ro.build.version.sdk=37$' ../report/build.prop
+      - name: Record validation limits
+        if: always()
+        run: |
+          mkdir -p report
+          printf '%s\n' 'Read-only image and profile preflight. No A37 kernel/vendor runtime boot or rollback test performed. Physical switching remains disabled.' > report/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-A37-runtime-preflight
+          path: report/
