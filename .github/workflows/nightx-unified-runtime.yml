@@ -22,10 +22,13 @@ jobs:
           rows=[]
           for p in phones:
               matches=[s for s in p['systems'] if s['image']=='pixel18-panther']
+              if not p['enabled'] or not matches:
+                  continue
               rows.append(dict(profile=p['id'], model=p['model'], codename=p['codename'], chip=p['chip'], form=p['form'], upstream_enabled=p['enabled'], upstream_pixel_sets=[s['set'] for s in matches], upstream_systems=p['systems'], nightx_status='review_required' if p['enabled'] and matches else 'no_matching_base_profile', nightx_boot_verified=False, nightx_switch_enabled=False))
-          report=dict(total=len(rows), base_candidates=sum(r['nightx_status']=='review_required' for r in rows), profiles=rows)
+          report=dict(upstream_total=len(phones), excluded=len(phones)-len(rows), total=len(rows), base_candidates=sum(r['nightx_status']=='review_required' for r in rows), profiles=rows)
           Path('runtime-report/profiles.json').write_text(json.dumps(report,indent=2))
-          print('Profiles:',report['total'],'Base candidates:',report['base_candidates'])
+          assert rows and all(r['upstream_pixel_sets'] for r in rows)
+          print('Pixel 18 profiles:',report['total'],'Excluded:',report['excluded'])
           PY
       - uses: actions/upload-artifact@v4
         with:
