@@ -1,6 +1,11 @@
 name: NightXOS OneOS 0.5.79 Full UI
 on:
   workflow_dispatch:
+    inputs:
+      release_candidate:
+        description: Build non-debug signed release candidate (no public deployment)
+        type: boolean
+        default: false
 permissions:
   contents: read
   packages: read
@@ -290,11 +295,27 @@ jobs:
                   p.write_text(t)
           PY
           git -C oneos diff --check
+      - name: Prepare persistent release signing
+        if: inputs.release_candidate
+        env:
+          KEYSTORE: ${{ secrets.NIGHTX_APK_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.NIGHTX_APK_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.NIGHTX_APK_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" && test -n "$KS_PASS" && test -n "$KEY_PASS"
+          umask 077
+          mkdir -p "$HOME/.oneos-release"
+          printf '%s' "$KEYSTORE" | base64 -d > "$HOME/.oneos-release/nightxos.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=nightxos\nkeyPassword=%s\n' "$HOME/.oneos-release/nightxos.jks" "$KS_PASS" "$KEY_PASS" > "$HOME/.oneos-release/keystore.properties"
       - name: Build and stage upstream debug guest manager
         working-directory: oneos
         run: |
           chmod +x app-android/gradlew
-          sh scripts/build-guest-manager.sh --debug
+          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+            sh scripts/build-guest-manager.sh release
+          else
+            sh scripts/build-guest-manager.sh --debug
+          fi
           test -s switcher/assets/guest_manager.apk
       - uses: actions/upload-artifact@v4
         with:
@@ -315,6 +336,18 @@ jobs:
         shell: bash
         run: |
           ./gradlew --no-daemon --max-workers=2 :core:model:test :app:assembleFullDebug 2>&1 | tee ../../full-build.log
+      - name: Build signed release candidate
+        if: inputs.release_candidate
+        working-directory: oneos/app-android
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :app:assembleFullRelease
+          sdkmanager 'build-tools;36.0.0'
+          mkdir -p ../../release-output
+          cp app/build/outputs/apk/full/release/*.apk ../../release-output/
+          apk=$(find ../../release-output -name '*.apk' -print -quit)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > ../../release-output/certificate.txt
+          apkanalyzer manifest debuggable "$apk" | grep -qx false
+          cp ../LICENSE ../NOTICE ../../release-output/
       - name: Enable emulator KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -330,6 +363,9 @@ jobs:
           cd "$GITHUB_WORKSPACE"
           APK=$(find oneos/app-android/app/build/outputs/apk/full/debug -name '*.apk' -print -quit)
           test -s "$APK"
+          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+            APK=$(find release-output -name '*.apk' -print -quit)
+          fi
           PKG=$(apkanalyzer manifest application-id "$APK")
           trap 'adb logcat -d -v threadtime > emulator-results/logcat.txt; adb shell dumpsys activity activities > emulator-results/activities.txt; adb exec-out screencap -p > emulator-results/screenshot.png' EXIT
           adb install "$APK" | tee emulator-results/install.txt
@@ -380,3 +416,12 @@ jobs:
             sdk-packages.txt
             full-build.log
           if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: inputs.release_candidate && success()
+        with:
+          name: NightXOS-release-candidate
+          path: release-output/
+          if-no-files-found: error
+      - name: Remove signing material
+        if: always() && inputs.release_candidate
+        run: rm -rf "$HOME/.oneos-release"
