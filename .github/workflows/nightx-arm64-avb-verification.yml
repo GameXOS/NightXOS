@@ -1,0 +1,139 @@
+name: NightXOS ARM64 AVB Verification
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: NightXOS candidate source run
+        required: true
+        default: '51663360453'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  verify-avb:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      BUILD_ID: '17174557'
+      TARGET: aosp_cf_arm64_only_phone-userdebug
+    steps:
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools unzip android-sdk-libsparse-utils e2fsprogs erofs-utils
+          bsdtar --version
+      - uses: actions/cache/restore@v4
+        id: runtime-cache
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
+      - name: Download pinned official prebuilt runtime
+        shell: bash
+        run: |
+          mkdir -p runtime-report "$RUNNER_TEMP/cf"
+          git clone --depth 1 https://github.com/GameXOS/android-cuttlefish.git "$RUNNER_TEMP/cf-source"
+          git -C "$RUNNER_TEMP/cf-source" fetch --depth 1 origin 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          git -C "$RUNNER_TEMP/cf-source" checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          key=$(grep 'constexpr absl::string_view kApiKey =' "$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/libs/web/android_build_api_key.cc" | cut -d '"' -f 2)
+          test -n "$key"
+          echo "::add-mask::$key"
+          base="https://androidbuild-pa.googleapis.com/v4/builds/$BUILD_ID/$TARGET/attempts/latest/artifacts"
+          for name in cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"; do
+            if [[ -s "$RUNNER_TEMP/$name" ]]; then
+              echo "Using cached archive: $name"
+              continue
+            fi
+            url=$(curl -fsS --retry 2 --get --data-urlencode "key=$key" "$base/$name/url" | jq -er '.signedUrl')
+            [[ "$url" == https://* ]]
+            curl --fail --location --retry 2 --connect-timeout 20 --max-time 480 --proto '=https' --proto-redir '=https' "$url" -o "$RUNNER_TEMP/$name"
+            file "$RUNNER_TEMP/$name"
+          done
+          cd "$RUNNER_TEMP"
+          sha256sum cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" > "$GITHUB_WORKSPACE/runtime-report/downloaded.sha256"
+          gzip -t cvd-host_package.tar.gz
+          unzip -tq "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"
+          bsdtar -xf cvd-host_package.tar.gz -C cf
+          unzip -q "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" -d cf
+          test -x cf/bin/launch_cvd
+          test -f "$(readlink -f cf/bin/launch_cvd)"
+          file -L cf/bin/launch_cvd | tee "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          grep -Ei 'aarch64|ARM aarch64' "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          find cf -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          test -s "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          printf '%s\n' 'Official baseline download only. Computed hashes are not independently trusted pins. NightXOS boot not verified.' > "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
+      - uses: actions/cache/save@v4
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
+      - name: Integrate exact NightXOS candidate into isolated comparison workspace
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+        run: |
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > runtime-report/candidate-run.json
+          jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path | startswith(".github/workflows/night18-source-check.yml"))' runtime-report/candidate-run.json
+          df -h "$RUNNER_TEMP" | tee runtime-report/disk.txt
+          mkdir -p "$RUNNER_TEMP/nightx"
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name Night18-guest-candidate-not-boot-verified --dir "$RUNNER_TEMP/nightx"
+          cd "$RUNNER_TEMP/nightx"
+          sha256sum -c SHA256SUMS
+          gzip -dc nightxos-guest.img.gz > candidate.img
+          sha256sum candidate.img > "$GITHUB_WORKSPACE/runtime-report/candidate-raw.sha256"
+          e2fsck -fn candidate.img > "$GITHUB_WORKSPACE/runtime-report/candidate-fs.txt" 2>&1
+          debugfs -R 'cat /system/build.prop' candidate.img > "$GITHUB_WORKSPACE/runtime-report/candidate-build.prop"
+          grep -q '^ro.build.version.sdk=37$' "$GITHUB_WORKSPACE/runtime-report/candidate-build.prop"
+          cd "$RUNNER_TEMP/cf"
+          find . -maxdepth 1 -name '*.img' -exec file {} + > "$GITHUB_WORKSPACE/runtime-report/baseline-layout.txt"
+          for image in system.img vendor.img; do
+            if [[ ! -f "$image" ]]; then
+              echo "$image absent as standalone partition" >> "$GITHUB_WORKSPACE/runtime-report/compatibility.txt"
+              continue
+            fi
+            raw="$RUNNER_TEMP/nightx/baseline-$image"
+            if file "$image" | grep -qi 'Android sparse'; then
+              simg2img "$image" "$raw"
+            else
+              raw="$PWD/$image"
+            fi
+            for prop in /build.prop /system/build.prop /vendor/build.prop; do
+              debugfs -R "cat $prop" "$raw" 2>/dev/null || true
+            done > "$GITHUB_WORKSPACE/runtime-report/baseline-$image.properties"
+            if [[ "$raw" == "$RUNNER_TEMP/nightx/"* ]]; then rm -f "$raw"; fi
+          done
+          printf '%s\n' 'Candidate and baseline staged and inspected. Vendor ABI, VINTF, AVB and boot compatibility not established. No partition substitution or boot attempted.' >> "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
+      - name: Verify candidate AVB integrity without changing image
+        run: |
+          cf="$RUNNER_TEMP/cf"
+          work="$RUNNER_TEMP/nightx"
+          report="$GITHUB_WORKSPACE/runtime-report"
+          avb=$(find "$cf" -type f -name avbtool -executable -print -quit)
+          test -n "$avb" || { echo 'AVB tool missing'; exit 1; }
+          "$avb" info_image --image "$work/candidate.img" | tee "$report/candidate-avb.txt"
+          for image in "$cf"/vbmeta*.img; do
+            [[ -f "$image" ]] || continue
+            "$avb" info_image --image "$image" > "$report/$(basename "$image").txt"
+          done
+          set +e
+          "$avb" verify_image --image "$work/candidate.img" > "$report/candidate-avb-verification.txt" 2>&1
+          status=$?
+          set -e
+          cat "$report/candidate-avb-verification.txt"
+          (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
+          printf '%s\n' "$status" > "$report/avb-exit-code.txt"
+          if [[ "$status" != 0 ]]; then
+            echo 'Candidate AVB integrity not verified; signing and trusted emulator chain required.' >> "$report/STATUS.txt"
+            exit 1
+          fi
+          echo 'Standalone AVB integrity passed; trusted runtime chain and semantic VINTF remain pending.' >> "$report/STATUS.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-ARM64-avb-verification
+          path: runtime-report/
