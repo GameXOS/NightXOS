@@ -9,7 +9,7 @@ permissions:
 jobs:
   bells:
     runs-on: ubuntu-latest
-    timeout-minutes: 3
+    timeout-minutes: 5
     steps:
       - name: Christmas show and original bell music
         run: |
@@ -26,18 +26,29 @@ jobs:
           rate = 22050
           notes = [72,79,76,74,81,76,79,72,77,74,69,72,76,81,79,72]
           beat = .32
+          # Original rock arrangement with synthesized strings, guitar and drums.
+          notes = notes * 6
           samples = [0.0]*int(rate*(len(notes)*beat+2))
           for j,n in enumerate(notes):
-              f = 440*2**((n-69)/12)
               start = int(j*beat*rate)
+              f = 440*2**((n-69)/12)
               for k in range(rate):
                   t = k/rate
-                  samples[start+k] += .24*math.exp(-4*t)*min(1,t*150)*(math.sin(2*math.pi*f*t)+.25*math.sin(2*math.pi*f*2.76*t))
-          with wave.open('christmas-bells.wav','wb') as w:
+                  p = 2*math.pi*f*t
+                  bell = .16*math.exp(-4*t)*(math.sin(p)+.25*math.sin(p*2.76))
+                  violin = .12*min(1,t*18)*max(0,1-t/.65)*sum(math.sin(h*(p+.18*math.sin(2*math.pi*5*t)))/h for h in range(1,7))
+                  guitar = .19*math.exp(-5*t)*math.tanh(3*(math.sin(p/4)+.6*math.sin(p*3/8)+.3*math.sin(p/2)))
+                  kick = .18*math.exp(-25*t)*math.sin(2*math.pi*(48*t+2*(1-math.exp(-25*t)))) if j%2==0 else 0
+                  snare = .12*math.exp(-22*t)*random.uniform(-1,1) if j%4==2 else 0
+                  hat = .035*math.exp(-65*t)*random.uniform(-1,1)
+                  samples[start+k] += min(1,t*150)*(bell+violin+guitar+kick+snare+hat)
+          peak = max(abs(s) for s in samples)
+          samples = [s*.92/max(peak,.92) for s in samples]
+          with wave.open('christmas-rock.wav','wb') as w:
               w.setparams((1,2,rate,0,'NONE','not compressed'))
               w.writeframes(b''.join(struct.pack('<h',int(max(-1,min(1,s))*32767)) for s in samples))
           PY
       - uses: actions/upload-artifact@v4
         with:
-          name: Christmas-Bells
+          name: Christmas-Rock-Orchestra
           path: christmas-bells.wav
