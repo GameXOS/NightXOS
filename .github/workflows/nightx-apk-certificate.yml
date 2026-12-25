@@ -1,0 +1,38 @@
+name: NightXOS APK Certificate Fingerprint
+on:
+  workflow_dispatch:
+    inputs:
+      apk_run:
+        description: Successful Full UI APK build run ID
+        required: true
+        default: '51765914059'
+permissions:
+  actions: read
+  contents: read
+jobs:
+  fingerprint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: android-actions/setup-android@v3
+      - name: Download verified build artifact
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.apk_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and (.path | startswith(".github/workflows/nightx-oneos-full-ui.yml"))'
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name NightXOS-OneOS-full-ui-internal-test --dir apk
+      - name: Extract public certificate fingerprint
+        run: |
+          sdkmanager 'build-tools;36.0.0'
+          mkdir report
+          mapfile -t apks < <(find apk -type f -name '*.apk')
+          test "${#apks[@]}" = 1
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "${apks[0]}" | tee report/certificate.txt
+          grep -F 'certificate SHA-256 digest:' report/certificate.txt | tee report/sha256.txt
+          echo 'Internal debug APK certificate only. Not a persistent release signing identity.' | tee report/STATUS.txt
+          cat report/sha256.txt report/STATUS.txt >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-APK-certificate
+          path: report/
