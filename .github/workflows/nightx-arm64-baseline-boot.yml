@@ -7,7 +7,7 @@ permissions:
 jobs:
   baseline-boot:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 45
+    timeout-minutes: 60
     env:
       BUILD_ID: '17174557'
       TARGET: aosp_cf_arm64_only_phone-userdebug
@@ -81,14 +81,21 @@ jobs:
           args=()
           for arg in "$@"; do
             arg="${arg//accel=kvm/accel=tcg}"
-            [[ "$arg" != host ]] || arg=max
+            if [[ "$arg" == kvm || "$arg" == kvm,* ]]; then
+              arg="tcg${arg#kvm}"
+            fi
+            if [[ "$arg" == host || "$arg" == host,* ]]; then
+              arg="max${arg#host}"
+            fi
             args+=("$arg")
           done
+          printf '%q ' "${args[@]}" >> "${0%/*}/qemu-arguments.txt"
+          printf '\n' >> "${0%/*}/qemu-arguments.txt"
           exec /usr/bin/qemu-system-aarch64 "${args[@]}"
           EOF
           chmod +x "$RUNNER_TEMP/qemu/qemu-system-aarch64"
           cd "$cf"
-          trap 'adb devices -l > "$report/adb-devices.txt" 2>&1 || true; find "$HOME" -type f -name "*.log" -exec cp --parents {} "$report/" \; 2>/dev/null || true; timeout 30 stop_cvd || true' EXIT
+          trap 'cp "$RUNNER_TEMP/qemu/qemu-arguments.txt" "$report/" 2>/dev/null || true; adb devices -l > "$report/adb-devices.txt" 2>&1 || true; find "$HOME" -type f -name "*.log" -exec cp --parents {} "$report/" \; 2>/dev/null || true; timeout 30 stop_cvd || true' EXIT
           ls -la "$cf/bin" > "$report/host-bin.txt"
           sudo curl -fsSL https://us-apt.pkg.dev/doc/repo-signing-key.gpg -o /etc/apt/trusted.gpg.d/artifact-registry.asc
           sudo chmod a+r /etc/apt/trusted.gpg.d/artifact-registry.asc
@@ -109,7 +116,7 @@ jobs:
           for group in kvm cvdnetwork; do
             grep -w "$group" "$report/refreshed-groups.txt"
           done
-          timeout 12m sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH "$cvd_bin" create --host_path="$cf" --product_path="$cf" --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
+          timeout 25m sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH "$cvd_bin" create --host_path="$cf" --product_path="$cf" --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
           for i in $(seq 1 60); do
             if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
               adb -e shell getprop > "$report/baseline-boot-properties.txt"
