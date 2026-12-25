@@ -20,9 +20,18 @@ jobs:
         shell: bash
         run: |
           mkdir -p runtime-report "$RUNNER_TEMP/cf"
-          base="https://ci.android.com/builds/submitted/$BUILD_ID/$TARGET/latest"
+          git clone --depth 1 https://github.com/GameXOS/android-cuttlefish.git "$RUNNER_TEMP/cf-source"
+          git -C "$RUNNER_TEMP/cf-source" fetch --depth 1 origin 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          git -C "$RUNNER_TEMP/cf-source" checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          key=$(sed -n 's/.*kApiKey = "\([^"]*\)".*/\1/p' "$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/libs/web/android_build_api_key.cc")
+          test -n "$key"
+          echo "::add-mask::$key"
+          base="https://androidbuild-pa.googleapis.com/v4/builds/$BUILD_ID/$TARGET/attempts/latest/artifacts"
           for name in cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"; do
-            curl --fail --location --retry 2 --connect-timeout 20 --max-time 480 --proto '=https' --proto-redir '=https' "$base/$name" -o "$RUNNER_TEMP/$name"
+            url=$(curl -fsS --retry 2 --get --data-urlencode "key=$key" "$base/$name/url" | jq -er '.signedUrl')
+            [[ "$url" == https://* ]]
+            curl --fail --location --retry 2 --connect-timeout 20 --max-time 480 --proto '=https' --proto-redir '=https' "$url" -o "$RUNNER_TEMP/$name"
+            file "$RUNNER_TEMP/$name"
           done
           cd "$RUNNER_TEMP"
           sha256sum cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" > "$GITHUB_WORKSPACE/runtime-report/downloaded.sha256"
