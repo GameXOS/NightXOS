@@ -166,7 +166,7 @@ jobs:
                   t=t[:a]+'    }\n\n'+t[b:]
                   t=t.replace('for (child in root.children) {','for (i in 0 until root.childCount) {\n            val child = root.getChildAt(i)')
               # Replace entire visual calls, including nested argument parentheses.
-              t=re.sub(r'(?m)^([ \t]*)(?:(\w+)\.)?seslSetFadingEdgeEnabled\(([^;]*)\)(;.*)?$',lambda m:m[1]+(m[2]+'.' if m[2] else '')+'setVerticalFadingEdgeEnabled('+m[3].split(',')[0]+')'+(m[4] or ''),t)
+              t=re.sub(r'(?m)^([ \t]*)(?:(\w+)\.)?seslSetFadingEdgeEnabled\(([^;\n]*)\)(;[^\n]*)?$',lambda m:m[1]+(m[2]+'.' if m[2] else '')+'setVerticalFadingEdgeEnabled('+m[3].split(',')[0]+')'+(m[4] or ''),t)
               t=re.sub(r'(?m)^[ \t]*(?:if \([^\n]*?\) )?(?:\w+\.)?sesl(?:SetFadingEdgeColor|SetFadingEdgeWindowBottomAlignment|ForceBottomFadingEdgeClamped|SetAllowTopFadingEdgeWithoutEdgeToEdge)\([^\n]*\)[ \t]*$', '',t)
               t=re.sub(r';[ \t]*\w+\.seslSetFadingEdgeColor\([^\n]*\)', '',t)
               t=t.replace('view.seslSetFadingEdgeEnabled(!horizontal)','view.setVerticalFadingEdgeEnabled(!horizontal)')
