@@ -14,6 +14,24 @@ on:
       host_sha256:
         description: Host package SHA256
         required: true
+  workflow_call:
+    inputs:
+      image_url:
+        description: Official ARM64 Cuttlefish image ZIP URL
+        required: true
+        type: string
+      host_url:
+        description: Matching ARM64 Cuttlefish host package URL
+        required: true
+        type: string
+      image_sha256:
+        description: Image SHA256
+        required: true
+        type: string
+      host_sha256:
+        description: Host package SHA256
+        required: true
+        type: string
 permissions:
   contents: read
 jobs:
