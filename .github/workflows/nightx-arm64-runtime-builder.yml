@@ -6,12 +6,21 @@ permissions:
 jobs:
   fetch-runtime:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 90
+    timeout-minutes: 360
     steps:
       - name: Fetch pinned GameXOS Cuttlefish fork
         run: |
           git clone https://github.com/GameXOS/android-cuttlefish.git cf-source
           git -C cf-source checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
+      - name: Restore Bazel cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/bazel
+            ~/.cache/bazelisk
+          key: cuttlefish-arm64-bazel-2eb3942-v1
+          restore-keys: |
+            cuttlefish-arm64-bazel-
       - name: Build official host fetch tool from fork
         run: |
           sudo apt-get update
@@ -21,6 +30,7 @@ jobs:
           cd base/cvd
           bazel build //cuttlefish/package:cvd
       - name: Fetch matching ARM64 Android build
+        shell: bash
         run: |
           mkdir -p runtime-report "$RUNNER_TEMP/cf"
           cf-source/base/cvd/bazel-bin/cuttlefish/package/cvd fetch --default_build=aosp-android-latest-release/aosp_cf_arm64_only_phone-userdebug --target_directory="$RUNNER_TEMP/cf" 2>&1 | tee runtime-report/fetch.log
