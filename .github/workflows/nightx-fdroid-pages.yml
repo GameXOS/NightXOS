@@ -1,0 +1,93 @@
+name: NightXOS F-Droid Pages
+on:
+  workflow_dispatch:
+    inputs:
+      release_run:
+        required: true
+        default: '51828176477'
+        description: Successful release candidate run
+      publish:
+        type: boolean
+        default: false
+        description: Publish only after license and distribution review
+permissions:
+  contents: read
+  actions: read
+  pages: write
+  id-token: write
+concurrency:
+  group: nightx-fdroid-pages
+  cancel-in-progress: false
+jobs:
+  index:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Download tested release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_ID: ${{ inputs.release_run }}
+        run: |
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and (.path | startswith(".github/workflows/nightx-oneos-full-ui.yml"))'
+          gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name NightXOS-release-candidate --dir input
+      - name: Install tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y apksigner default-jdk-headless python3-venv
+          python3 -m venv "$RUNNER_TEMP/fdroid-venv"
+          "$RUNNER_TEMP/fdroid-venv/bin/pip" install 'fdroidserver>=2.4,<3'
+          echo "$RUNNER_TEMP/fdroid-venv/bin" >> "$GITHUB_PATH"
+      - name: Create persistent signed repository
+        env:
+          KEYSTORE: ${{ secrets.NIGHTX_FDROID_KEYSTORE_BASE64 }}
+          PASS: ${{ secrets.NIGHTX_FDROID_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" && test -n "$PASS"
+          umask 077
+          mkdir -p work/repo
+          cd work
+          printf '%s' "$KEYSTORE" | base64 -d > repo.p12
+          python3 - <<'PY'
+          import os,yaml
+          from pathlib import Path
+          config=dict(repo_url="https://gamexos.github.io/NightXOS/fdroid/repo",repo_name="NightXOS",repo_description="NightXOS experimental applications",keystore="repo.p12",repo_keyalias="nightxrepo",keystorepass=os.environ["PASS"],keypass=os.environ["PASS"],archive_older=0)
+          Path("config.yml").write_text(yaml.safe_dump(config))
+          PY
+          mapfile -t apks < <(find ../input -name '*.apk' -type f)
+          test "${#apks[@]}" = 1
+          apksigner verify --print-certs "${apks[0]}"
+          apkanalyzer manifest debuggable "${apks[0]}" | grep -qx false
+          cp "${apks[0]}" repo/
+          fdroid update --create-metadata
+          test -s repo/index-v1.jar
+          keytool -exportcert -keystore repo.p12 -alias nightxrepo -storepass:env PASS | sha256sum | tee "$GITHUB_STEP_SUMMARY"
+          mkdir -p ../site/fdroid
+          cp -r repo ../site/fdroid/
+          cp ../input/LICENSE ../input/NOTICE ../site/
+          chmod -R a+rX ../site
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-fdroid-signed-index
+          path: site/
+      - name: Require distribution approval
+        if: inputs.publish
+        env:
+          APPROVED: ${{ vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED }}
+        run: test "$APPROVED" = true
+      - uses: actions/upload-pages-artifact@v3
+        if: inputs.publish
+        with:
+          path: site/
+      - name: Clean private key
+        if: always()
+        run: rm -f work/repo.p12 work/config.yml
+  deploy:
+    if: inputs.publish
+    needs: index
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment
