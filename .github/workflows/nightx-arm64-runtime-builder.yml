@@ -40,7 +40,8 @@ jobs:
           bsdtar -xf cvd-host_package.tar.gz -C cf
           unzip -q "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" -d cf
           test -x cf/bin/launch_cvd
-          file cf/bin/launch_cvd | tee "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          test -f "$(readlink -f cf/bin/launch_cvd)"
+          file -L cf/bin/launch_cvd | tee "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
           grep -Ei 'aarch64|ARM aarch64' "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
           find cf -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > "$GITHUB_WORKSPACE/runtime-report/images.sha256"
           test -s "$GITHUB_WORKSPACE/runtime-report/images.sha256"
