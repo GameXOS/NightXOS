@@ -1,0 +1,26 @@
+name: NightXOS ARM64 Virtual Runtime Builder
+on:
+  workflow_dispatch:
+    inputs:
+      image_url:
+        description: Official matching ARM64 Cuttlefish image ZIP URL
+        required: true
+      host_url:
+        description: Official matching ARM64 Cuttlefish host archive URL
+        required: true
+      image_sha256:
+        description: Trusted image archive SHA256
+        required: true
+      host_sha256:
+        description: Trusted host archive SHA256
+        required: true
+permissions:
+  contents: read
+jobs:
+  baseline:
+    uses: ./.github/workflows/cuttlefish-arm64.yml
+    with:
+      image_url: ${{ inputs.image_url }}
+      host_url: ${{ inputs.host_url }}
+      image_sha256: ${{ inputs.image_sha256 }}
+      host_sha256: ${{ inputs.host_sha256 }}
