@@ -1,0 +1,288 @@
+name: NightXOS ARM64 Candidate Integration
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: NightXOS candidate source run
+        required: true
+        default: '51663360453'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  integrate-candidate:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      BUILD_ID: '17174557'
+      TARGET: aosp_cf_arm64_only_phone-userdebug
+    steps:
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools unzip android-sdk-libsparse-utils e2fsprogs erofs-utils
+          bsdtar --version
+      - uses: actions/cache/restore@v4
+        id: runtime-cache
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
+      - name: Download pinned official prebuilt runtime
+        shell: bash
+        run: |
+          mkdir -p runtime-report "$RUNNER_TEMP/cf"
+          git clone --depth 1 https://github.com/GameXOS/android-cuttlefish.git "$RUNNER_TEMP/cf-source"
+          git -C "$RUNNER_TEMP/cf-source" fetch --depth 1 origin 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          git -C "$RUNNER_TEMP/cf-source" checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          key=$(grep 'constexpr absl::string_view kApiKey =' "$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/libs/web/android_build_api_key.cc" | cut -d '"' -f 2)
+          test -n "$key"
+          echo "::add-mask::$key"
+          base="https://androidbuild-pa.googleapis.com/v4/builds/$BUILD_ID/$TARGET/attempts/latest/artifacts"
+          for name in cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"; do
+            if [[ -s "$RUNNER_TEMP/$name" ]]; then
+              echo "Using cached archive: $name"
+              continue
+            fi
+            url=$(curl -fsS --retry 2 --get --data-urlencode "key=$key" "$base/$name/url" | jq -er '.signedUrl')
+            [[ "$url" == https://* ]]
+            curl --fail --location --retry 2 --connect-timeout 20 --max-time 480 --proto '=https' --proto-redir '=https' "$url" -o "$RUNNER_TEMP/$name"
+            file "$RUNNER_TEMP/$name"
+          done
+          cd "$RUNNER_TEMP"
+          sha256sum cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" > "$GITHUB_WORKSPACE/runtime-report/downloaded.sha256"
+          gzip -t cvd-host_package.tar.gz
+          unzip -tq "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"
+          bsdtar -xf cvd-host_package.tar.gz -C cf
+          unzip -q "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" -d cf
+          test -x cf/bin/launch_cvd
+          test -f "$(readlink -f cf/bin/launch_cvd)"
+          file -L cf/bin/launch_cvd | tee "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          grep -Ei 'aarch64|ARM aarch64' "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          find cf -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          test -s "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          printf '%s\n' 'Official baseline download only. Computed hashes are not independently trusted pins. NightXOS boot not verified.' > "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
+      - uses: actions/cache/save@v4
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
+      - name: Integrate exact NightXOS candidate into isolated comparison workspace
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+        run: |
+          [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$CANDIDATE_RUN" > runtime-report/candidate-run.json
+          jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path | startswith(".github/workflows/night18-source-check.yml"))' runtime-report/candidate-run.json
+          df -h "$RUNNER_TEMP" | tee runtime-report/disk.txt
+          mkdir -p "$RUNNER_TEMP/nightx"
+          gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name Night18-guest-candidate-not-boot-verified --dir "$RUNNER_TEMP/nightx"
+          cd "$RUNNER_TEMP/nightx"
+          sha256sum -c SHA256SUMS
+          gzip -dc nightxos-guest.img.gz > candidate.img
+          sha256sum candidate.img > "$GITHUB_WORKSPACE/runtime-report/candidate-raw.sha256"
+          e2fsck -fn candidate.img > "$GITHUB_WORKSPACE/runtime-report/candidate-fs.txt" 2>&1
+          debugfs -R 'cat /system/build.prop' candidate.img > "$GITHUB_WORKSPACE/runtime-report/candidate-build.prop"
+          grep -q '^ro.build.version.sdk=37$' "$GITHUB_WORKSPACE/runtime-report/candidate-build.prop"
+          cd "$RUNNER_TEMP/cf"
+          find . -maxdepth 1 -name '*.img' -exec file {} + > "$GITHUB_WORKSPACE/runtime-report/baseline-layout.txt"
+          for image in system.img vendor.img; do
+            if [[ ! -f "$image" ]]; then
+              echo "$image absent as standalone partition" >> "$GITHUB_WORKSPACE/runtime-report/compatibility.txt"
+              continue
+            fi
+            raw="$RUNNER_TEMP/nightx/baseline-$image"
+            if file "$image" | grep -qi 'Android sparse'; then
+              simg2img "$image" "$raw"
+            else
+              raw="$PWD/$image"
+            fi
+            for prop in /build.prop /system/build.prop /vendor/build.prop; do
+              debugfs -R "cat $prop" "$raw" 2>/dev/null || true
+            done > "$GITHUB_WORKSPACE/runtime-report/baseline-$image.properties"
+            if [[ "$raw" == "$RUNNER_TEMP/nightx/"* ]]; then rm -f "$raw"; fi
+          done
+          printf '%s\n' 'Candidate and baseline staged and inspected. Vendor ABI, VINTF, AVB and boot compatibility not established. No partition substitution or boot attempted.' >> "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
+      - name: Inspect dynamic partitions and vendor compatibility
+        shell: bash
+        run: |
+          cf="$RUNNER_TEMP/cf"
+          work="$RUNNER_TEMP/nightx"
+          report="$GITHUB_WORKSPACE/runtime-report"
+          test -f "$cf/super.img"
+          simg2img "$cf/super.img" "$work/super.raw"
+          mkdir -p "$work/partitions"
+          python3 - "$work/super.raw" "$work/partitions" <<'PY'
+          import hashlib, pathlib, struct, sys
+          src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          with src.open('rb') as f:
+              f.seek(4096)
+              g = f.read(52)
+              magic, size = struct.unpack_from('<II', g)
+              assert magic == 0x616c4467 and size == 52
+              assert hashlib.sha256(g[:8]+bytes(32)+g[40:]).digest() == g[8:40]
+              maximum, slots, block = struct.unpack_from('<III', g, 40)
+              assert 128 <= maximum <= 4*1024*1024 and 1 <= slots <= 4
+              f.seek(12288)
+              m = f.read(maximum)
+              magic, major, minor, hs = struct.unpack_from('<IHHI', m)
+              assert magic == 0x414c5030 and major == 10 and 128 <= hs <= maximum
+              assert hashlib.sha256(m[:12]+bytes(32)+m[44:hs]).digest() == m[12:44]
+              ts = struct.unpack_from('<I', m, 44)[0]
+              assert hs+ts <= len(m)
+              tables = m[hs:hs+ts]
+              assert hashlib.sha256(tables).digest() == m[48:80]
+              def entries(i, minimum):
+                  off, count, stride = struct.unpack_from('<III', m, 80+12*i)
+                  assert stride >= minimum and off+count*stride <= len(tables)
+                  return [tables[off+j*stride:off+(j+1)*stride] for j in range(count)]
+              parts, extents, devices = entries(0,52), entries(1,24), entries(3,64)
+              assert len(devices) == 1, 'Multi-device super unsupported'
+              for p in parts:
+                  name = p[:36].split(bytes(1),1)[0].decode('ascii')
+                  assert name and all(ch.isalnum() or ch=='_' for ch in name)
+                  _, first, count, _ = struct.unpack_from('<IIII',p,36)
+                  assert first+count <= len(extents)
+                  with (out/(name+'.img')).open('wb') as dest:
+                      for e in extents[first:first+count]:
+                          sectors, kind, target, device = struct.unpack_from('<QIQI',e)
+                          length = sectors*512
+                          assert length <= src.stat().st_size
+                          if kind == 1:
+                              dest.seek(length,1)
+                          else:
+                              assert kind == 0 and device == 0 and target*512+length <= src.stat().st_size
+                              f.seek(target*512)
+                              while length:
+                                  chunk=f.read(min(length,4*1024*1024))
+                                  assert chunk
+                                  dest.write(chunk)
+                                  length-=len(chunk)
+                      dest.truncate(dest.tell())
+          PY
+          find "$work/partitions" -type f -exec file {} + > "$report/partition-layout.txt"
+          test -s "$report/partition-layout.txt"
+          for role in system vendor product system_ext; do
+            for part in "$work/partitions/$role.img" "$work/partitions/${role}_a.img"; do
+              [[ -s "$part" ]] || continue
+              stat -c '%n %s' "$part" >> "$report/partition-sizes.txt"
+              if file "$part" | grep -qi 'ext[234] filesystem'; then
+                for prop in /build.prop /system/build.prop /vendor/build.prop; do
+                  debugfs -R "cat $prop" "$part" 2>/dev/null || true
+                done > "$report/$role.properties"
+                debugfs -R 'ls -l /etc/vintf' "$part" > "$report/$role-vintf.txt" 2>&1 || true
+              else
+                echo "$role requires filesystem-specific inspection" >> "$report/compatibility.txt"
+              fi
+              break
+            done
+          done
+          test -s "$report/partition-sizes.txt"
+          stat -c '%s' "$work/candidate.img" > "$report/candidate-size.txt"
+          (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
+          printf '%s\n' 'Dynamic partition extraction completed. Compatibility and boot still require review; no AVB changes or physical installation.' >> "$report/STATUS.txt"
+      - name: Rebuild isolated super image with official liblp tooling
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          work="$RUNNER_TEMP/nightx"
+          report="$GITHUB_WORKSPACE/runtime-report"
+          gh run download 51814716314 --repo "$GITHUB_REPOSITORY" --name NightXOS-ARM64-layout-plan --dir "$report/plan"
+          cmp "$report/candidate-raw.sha256" "$report/plan/prep/candidate-raw.sha256"
+          lp=$(find "$RUNNER_TEMP/cf" -type f -name lpmake -executable -print -quit)
+          if [[ -z "$lp" ]]; then lp=$(command -v lpmake || true); fi
+          if [[ -z "$lp" ]]; then
+            echo 'BLOCKED: official ARM64 lpmake unavailable' | tee -a "$report/STATUS.txt"
+            exit 1
+          fi
+          "$lp" --help > "$report/lpmake-help.txt" 2>&1 || true
+          python3 - "$work" "$report" "$lp" <<'PY'
+          import json,pathlib,struct,sys,subprocess,hashlib
+          w,r=map(pathlib.Path,sys.argv[1:3])
+          plan=json.loads((r/'plan/layout-plan.json').read_text())
+          with (w/'super.raw').open('rb') as f:
+              f.seek(4096); g=f.read(52)
+              maximum,slots,block=struct.unpack_from('<III',g,40)
+              f.seek(12288); m=f.read(maximum)
+          hs=struct.unpack_from('<I',m,8)[0]
+          off,n,stride=struct.unpack_from('<III',m,116)
+          assert n==1
+          dev=m[hs+off:hs+off+stride]
+          _,alignment,offset,size=struct.unpack_from('<QIIQ',dev)
+          name=dev[24:60].split(bytes(1),1)[0].decode()
+          args=[sys.argv[3],'--metadata-size',str(maximum),'--metadata-slots',str(slots),'--super-name',name,'--device-size',str(size),'--alignment',str(alignment),'--alignment-offset',str(offset),'--output',str(w/'super-candidate.img')]
+          if hs>=256 and struct.unpack_from('<I',m,128)[0]&1: args+=['--virtual-ab']
+          for group,limit in plan['group_original_limits'].items():
+              if group!='default': args+=['--group',f"{group}:{max(limit,plan['group_proposed_usage'].get(group,0))}"]
+          for p in plan['partitions']:
+              assert p['attributes']==1
+              image=w/'partitions'/ (p['name']+'.img')
+              assert image.stat().st_size==p['original']
+              if p['name']=='system_a':
+                  image=w/'candidate.img'
+                  assert image.stat().st_size<=p['proposed']
+              args+=['--partition',f"{p['name']}:readonly:{p['proposed']}:{p['group']}"]
+              if p['original']: args+=['--image',f"{p['name']}={image}"]
+          (r/'lpmake-command.json').write_text(json.dumps(args,indent=2))
+          subprocess.run(args,check=True)
+          assert (w/'super-candidate.img').stat().st_size==size
+          PY
+          python3 - "$work" "$report" <<'PY'
+          import pathlib,struct,hashlib,sys,json
+          w,r=map(pathlib.Path,sys.argv[1:])
+          plan=json.loads((r/'plan/layout-plan.json').read_text())
+          with (w/'super-candidate.img').open('rb') as f:
+              f.seek(4096); g=f.read(52)
+              assert hashlib.sha256(g[:8]+bytes(32)+g[40:]).digest()==g[8:40]
+              maximum=struct.unpack_from('<I',g,40)[0]
+              f.seek(12288); m=f.read(maximum)
+              hs=struct.unpack_from('<I',m,8)[0]
+              assert hashlib.sha256(m[:12]+bytes(32)+m[44:hs]).digest()==m[12:44]
+              ts=struct.unpack_from('<I',m,44)[0]; t=m[hs:hs+ts]
+              assert hashlib.sha256(t).digest()==m[48:80]
+              def entries(i):
+                  off,n,stride=struct.unpack_from('<III',m,80+i*12)
+                  assert off+n*stride<=len(t)
+                  return [t[off+j*stride:off+(j+1)*stride] for j in range(n)]
+              ext=entries(1); expected={p['name']:p for p in plan['partitions']}; verified=[]
+              for p in entries(0):
+                  name=p[:36].split(bytes(1),1)[0].decode()
+                  attrs,first,count,group=struct.unpack_from('<IIII',p,36)
+                  assert name in expected and first+count<=len(ext)
+                  source=w/'candidate.img' if name=='system_a' else w/'partitions'/(name+'.img')
+                  remain=source.stat().st_size
+                  digest=hashlib.sha256()
+                  size=0
+                  for e in ext[first:first+count]:
+                      sectors,kind,target,device=struct.unpack_from('<QIQI',e)
+                      length=sectors*512; size+=length
+                      take=min(length,remain)
+                      assert kind in (0,1) and device==0
+                      if kind==0:
+                          assert target*512+length<=(w/'super-candidate.img').stat().st_size
+                          f.seek(target*512)
+                      while take:
+                          n=min(take,4*1024*1024)
+                          data=f.read(n) if kind==0 else bytes(n)
+                          assert len(data)==n
+                          digest.update(data); take-=n; remain-=n
+                  assert remain==0 and size==expected[name]['proposed']
+                  with source.open('rb') as inp:
+                      assert digest.hexdigest()==hashlib.file_digest(inp,'sha256').hexdigest(),name
+                  verified.append(name)
+              assert set(verified)==set(expected)
+          (r/'integration-verification.json').write_text(json.dumps(dict(payloads_verified=verified,avb_verified=False,boot_verified=False),indent=2))
+          PY
+          (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
+          sha256sum "$work/super-candidate.img" > "$report/super-candidate.sha256"
+          printf '%s\n' 'Candidate inserted into isolated super image. AVB signing, semantic VINTF, filesystem mount compatibility and boot remain pending. Not installable.' >> "$report/STATUS.txt"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-ARM64-candidate-integration-report
+          path: runtime-report/
