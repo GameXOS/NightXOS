@@ -215,7 +215,7 @@ jobs:
           dev=m[hs+off:hs+off+stride]
           _,alignment,offset,size=struct.unpack_from('<QIIQ',dev)
           name=dev[24:60].split(bytes(1),1)[0].decode()
-          args=[sys.argv[3],'--metadata-size',str(maximum),'--metadata-slots',str(slots),'--super-name',name,'--device',f'{name}:{size}','--alignment',str(alignment),'--alignment-offset',str(offset),'--output',str(w/'super-test.img')]
+          args=[sys.argv[3],'--metadata-size',str(maximum),'--metadata-slots',str(slots),'--super-name',name,'--device-size',str(size),'--alignment',str(alignment),'--alignment-offset',str(offset),'--output',str(w/'super-test.img')]
           if hs>=256 and struct.unpack_from('<I',m,128)[0]&1: args+=['--virtual-ab']
           for group,limit in plan['group_original_limits'].items():
               if group!='default': args+=['--group',f"{group}:{max(limit,plan['group_proposed_usage'].get(group,0))}"]
