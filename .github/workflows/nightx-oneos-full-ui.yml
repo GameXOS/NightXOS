@@ -101,6 +101,25 @@ jobs:
               }
           }
           EOF
+      - name: Restore AndroidX Kotlin bundle runtime for SESL8
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for module in ('app','guest'):
+              p=Path('oneos/app-android')/module/'build.gradle.kts'
+              s=p.read_text()
+              s=s.replace('exclude(group = "androidx.core", module = "core-ktx")','')
+              s=s.replace('dependencies {','dependencies {\n    implementation("androidx.core:core-ktx:1.13.1") { exclude(group = "androidx.core", module = "core") }',1)
+              p.write_text(s)
+          PY
+          cat >> oneos/app-android/build.gradle.kts <<'EOF'
+
+          subprojects {
+              configurations.configureEach {
+                  resolutionStrategy.force("androidx.core:core-ktx:1.13.1")
+              }
+          }
+          EOF
       - name: Apply NightXOS branding without changing runtime gates
         run: |
           python3 - <<'PY'
@@ -242,7 +261,7 @@ jobs:
           test -n "$COMPONENT"
           adb shell am start -W -n "$COMPONENT" | tee emulator-results/launch.txt
           sleep 25
-          adb logcat -d -b crash > emulator-results/crash.txt
+          adb logcat -d -b crash | tee emulator-results/crash.txt
           adb shell pidof "$PKG" > emulator-results/pid.txt
           adb shell dumpsys activity activities > emulator-results/activities.txt
           grep -E 'mResumedActivity|topResumedActivity' emulator-results/activities.txt | grep -F "$PKG"
