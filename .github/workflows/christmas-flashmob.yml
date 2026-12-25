@@ -48,7 +48,10 @@ jobs:
               w.setparams((1,2,rate,0,'NONE','not compressed'))
               w.writeframes(b''.join(struct.pack('<h',int(max(-1,min(1,s))*32767)) for s in samples))
           PY
+      - name: Verify WAV output
+        run: test -s christmas-rock.wav && ls -lh christmas-rock.wav
       - uses: actions/upload-artifact@v4
         with:
           name: Christmas-Rock-Orchestra
-          path: christmas-bells.wav
+          path: christmas-rock.wav
+          if-no-files-found: error
