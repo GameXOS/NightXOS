@@ -215,6 +215,24 @@ jobs:
             debugfs -R "stat /$p" "$work/signed/system.img" > "$report/mount-$p-after.txt" 2>&1
             grep -q 'Type: directory' "$report/mount-$p-after.txt"
           done
+          # Keep official Cuttlefish system_ext modules; remove duplicate modules
+          # only from the disposable GSI copy, never disable APEX verification.
+          mkdir -p "$work/official-system-ext"
+          fsck.erofs --extract="$work/official-system-ext" "$work/partitions/system_ext_a.img" > "$report/system-ext-extract.txt" 2>&1
+          for module in com.android.hardware.biometrics.fingerprint.virtual com.android.hardware.biometrics.face.virtual com.android.vndk.v31 com.android.vndk.v32 com.android.vndk.v33 com.android.vndk.v34; do
+            name="$module.apex"
+            test -s "$work/official-system-ext/apex/$name" || continue
+            debugfs -R "stat /system/apex/$name" "$work/signed/system.img" > "$report/apex-$module-before.txt" 2>&1
+            if grep -q 'Type: regular' "$report/apex-$module-before.txt"; then
+              debugfs -R "dump /system/apex/$name $work/$name" "$work/signed/system.img"
+              test -s "$work/$name"
+              sha256sum "$work/$name" "$work/official-system-ext/apex/$name" >> "$report/duplicate-apex-sha256.txt"
+              debugfs -w -R "rm /system/apex/$name" "$work/signed/system.img"
+              debugfs -R "stat /system/apex/$name" "$work/signed/system.img" > "$report/apex-$module-after.txt" 2>&1
+              grep -q 'File not found' "$report/apex-$module-after.txt"
+            fi
+          done
+          test -s "$report/duplicate-apex-sha256.txt"
           e2fsck -fy "$work/signed/system.img" > "$report/mount-repair-fsck.txt" 2>&1 || test "$?" = 1
           e2fsck -fn "$work/signed/system.img" >> "$report/mount-repair-fsck.txt" 2>&1
           "$avb" add_hashtree_footer --image "$work/signed/system.img" --partition_name system --partition_size 6390022144 --hash_algorithm sha256 --algorithm SHA256_RSA4096 --key "$key" --do_not_generate_fec
