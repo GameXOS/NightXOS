@@ -64,7 +64,10 @@ jobs:
           cp "${apks[0]}" repo/
           fdroid update --create-metadata
           test -s repo/index-v1.jar
-          keytool -exportcert -keystore repo.p12 -alias nightxrepo -storepass:env PASS | sha256sum | tee "$GITHUB_STEP_SUMMARY"
+          fingerprint=$(keytool -exportcert -keystore repo.p12 -alias nightxrepo -storepass:env PASS | sha256sum | cut -d " " -f1)
+          test "$fingerprint" = 0491abb6185a85449c8819a31c43e66984bcb2d96b95efea5676d3502a85f658
+          echo "$fingerprint" >> "$GITHUB_STEP_SUMMARY"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest application-id "${apks[0]}" > ../package-id.txt
           mkdir -p ../site/fdroid
           cp -r repo ../site/fdroid/
           cp ../input/LICENSE ../input/NOTICE ../site/
@@ -77,7 +80,9 @@ jobs:
         if: inputs.publish
         env:
           APPROVED: ${{ vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED }}
-        run: test "$APPROVED" = true
+        run: |
+          test "$APPROVED" = true
+          grep -qx com.gamexos.nightxos package-id.txt
       - uses: actions/upload-pages-artifact@v3
         if: inputs.publish
         with:
