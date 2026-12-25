@@ -30,6 +30,9 @@ jobs:
           [[ "$RUN_ID" =~ ^[0-9]+$ ]]
           gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" | jq -e '.conclusion == "success" and .head_branch == "main" and (.path | startswith(".github/workflows/nightx-oneos-full-ui.yml"))'
           gh run download "$RUN_ID" --repo "$GITHUB_REPOSITORY" --name NightXOS-release-candidate --dir input
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
       - name: Install tools
         run: |
           sudo apt-get update
@@ -55,8 +58,9 @@ jobs:
           PY
           mapfile -t apks < <(find ../input -name '*.apk' -type f)
           test "${#apks[@]}" = 1
-          apksigner verify --print-certs "${apks[0]}"
-          apkanalyzer manifest debuggable "${apks[0]}" | grep -qx false
+          apksigner verify --print-certs "${apks[0]}" | tee apk-cert.txt
+          grep -Fx 'Signer #1 certificate SHA-256 digest: a58c3a10c9a89cfdce8c8e321a27a621fce3abae11879f068aa2ef33bc371e3e' apk-cert.txt
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest debuggable "${apks[0]}" | grep -qx false
           cp "${apks[0]}" repo/
           fdroid update --create-metadata
           test -s repo/index-v1.jar
