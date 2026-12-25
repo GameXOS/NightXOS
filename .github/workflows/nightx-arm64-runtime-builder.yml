@@ -237,7 +237,11 @@ jobs:
           timeout 5m "$cvd_bin" setup </dev/null 2>&1 | tee "$report/cvd-setup.txt"
           id > "$report/runner-groups.txt"
           ls -l /dev/kvm /dev/net/tun > "$report/runner-devices.txt" 2>&1 || true
-          timeout 12m "$cvd_bin" start --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
+          sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH id | tee "$report/refreshed-groups.txt"
+          for group in kvm cvdnetwork; do
+            grep -w "$group" "$report/refreshed-groups.txt"
+          done
+          timeout 12m sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH "$cvd_bin" start --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
           for i in $(seq 1 60); do
             if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
               adb -e shell getprop > "$report/baseline-boot-properties.txt"
