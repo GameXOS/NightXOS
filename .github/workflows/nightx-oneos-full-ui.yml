@@ -232,7 +232,7 @@ jobs:
 
               fun manageNightXImage() {
                   AlertDialog.Builder(this).setTitle("NightXOS 2.0")
-                      .setMessage("Experimental candidate. Verify the extracted img.gz locally. Switching is disabled until runtime validation.\n" + nightxCompatibility() + "")
+                      .setMessage("Experimental candidate. Verify the extracted img.gz locally. Switching is disabled until runtime validation." + 10.toChar() + nightxCompatibility())
                       .setPositiveButton("Select image") { _, _ -> nightxPick.launch(arrayOf("*/*")) }
                       .setNeutralButton("Candidate artifact") { _, _ -> SystemsNav.open(this, "https://github.com/GameXOS/NightXOS/actions/runs/51663360453/artifacts/17799323783") }
                       .setNegativeButton("Close", null).show()
