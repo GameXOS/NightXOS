@@ -6,40 +6,36 @@ permissions:
 jobs:
   fetch-runtime:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 360
+    timeout-minutes: 25
+    env:
+      BUILD_ID: '17174557'
+      TARGET: aosp_cf_arm64_only_phone-userdebug
     steps:
-      - name: Fetch pinned GameXOS Cuttlefish fork
-        run: |
-          git clone https://github.com/GameXOS/android-cuttlefish.git cf-source
-          git -C cf-source checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
-      - name: Restore Bazel cache
-        uses: actions/cache@v4
-        with:
-          path: |
-            ~/.cache/bazel
-            ~/.cache/bazelisk
-          key: cuttlefish-arm64-bazel-2eb3942-v1
-          restore-keys: |
-            cuttlefish-arm64-bazel-
-      - name: Build official host fetch tool from fork
+      - name: Install archive tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y git libc6-dev libcap-dev libclang-dev libgbm-dev libgcc-14-dev libopus-dev libwayland-dev libxml2-dev make protobuf-compiler python3
-          cd cf-source
-          bash tools/buildutils/installbazel.sh
-          cd base/cvd
-          bazel build //cuttlefish/package:cvd
-      - name: Fetch matching ARM64 Android build
+          sudo apt-get install -y libarchive-tools unzip
+          bsdtar --version
+      - name: Download pinned official prebuilt runtime
         shell: bash
         run: |
           mkdir -p runtime-report "$RUNNER_TEMP/cf"
-          cf-source/base/cvd/bazel-bin/cuttlefish/package/cvd fetch --default_build=aosp-android-latest-release/aosp_cf_arm64_only_phone-userdebug --target_directory="$RUNNER_TEMP/cf" 2>&1 | tee runtime-report/fetch.log
-          test -x "$RUNNER_TEMP/cf/bin/launch_cvd"
-          file "$RUNNER_TEMP/cf/bin/launch_cvd" | tee runtime-report/architecture.txt
-          grep -Ei 'aarch64|ARM aarch64' runtime-report/architecture.txt
-          find "$RUNNER_TEMP/cf" -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > runtime-report/images.sha256
-          test -s runtime-report/images.sha256
-          printf '%s\n' 'Fetched baseline only; NightXOS boot and rollback not verified.' > runtime-report/STATUS.txt
+          base="https://ci.android.com/builds/submitted/$BUILD_ID/$TARGET/latest"
+          for name in cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"; do
+            curl --fail --location --retry 2 --connect-timeout 20 --max-time 480 --proto '=https' --proto-redir '=https' "$base/$name" -o "$RUNNER_TEMP/$name"
+          done
+          cd "$RUNNER_TEMP"
+          sha256sum cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" > "$GITHUB_WORKSPACE/runtime-report/downloaded.sha256"
+          gzip -t cvd-host_package.tar.gz
+          unzip -tq "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"
+          bsdtar -xf cvd-host_package.tar.gz -C cf
+          unzip -q "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" -d cf
+          test -x cf/bin/launch_cvd
+          file cf/bin/launch_cvd | tee "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          grep -Ei 'aarch64|ARM aarch64' "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          find cf -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          test -s "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          printf '%s\n' 'Official baseline download only. Computed hashes are not independently trusted pins. NightXOS boot not verified.' > "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
