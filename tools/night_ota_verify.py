@@ -6,13 +6,18 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 def verify(manifest, signature, trusted_key, image, model, installed_version):
     """Read-only verification; trusted_key must come from local trusted configuration."""
+    if (not isinstance(manifest, bytes) or len(manifest) > 65536
+            or not isinstance(signature, bytes) or len(signature) != 64
+            or not isinstance(trusted_key, bytes) or len(trusted_key) != 32
+            or not isinstance(model, str) or not model or image is None):
+        return False
     try:
         Ed25519PublicKey.from_public_bytes(trusted_key).verify(signature, manifest)
         data = json.loads(manifest)
         if not isinstance(data, dict) or data.get('model') != model:
             return False
         version = data.get('version')
-        if type(version) is not int or type(installed_version) is not int or not 0 < installed_version < version:
+        if type(version) is not int or type(installed_version) is not int or not 0 < installed_version < version <= 2**63 - 1:
             return False
         digest = hashlib.sha256()
         for chunk in iter(lambda: image.read(1024 * 1024), b''):
@@ -44,6 +49,11 @@ if __name__ == '__main__':
                 ('signature', manifest, bytes(64), public, payload, model, 1, False),
                 ('device', manifest, sig, public, payload, 'SM-A155F', 1, False),
                 ('version', manifest, sig, public, payload, model, 2, False),
+                ('oversize manifest', manifest + b' ' * 65536, key.sign(manifest + b' ' * 65536), public, payload, model, 1, False),
+                ('short key', manifest, sig, public[:-1], payload, model, 1, False),
+                ('short signature', manifest, sig[:-1], public, payload, model, 1, False),
+                ('invalid installed version', manifest, sig, public, payload, model, 0, False),
+                ('null manifest', None, sig, public, payload, model, 1, False),
             ]:
                 with self.subTest(name=name):
                     self.assertEqual(verify(m,s,k,io.BytesIO(data),device,version),expected)
