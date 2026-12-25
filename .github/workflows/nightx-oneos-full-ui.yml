@@ -166,6 +166,64 @@ jobs:
           p.write_text(s)
           PY
           git -C oneos diff --check
+      - name: Integrate NightXOS candidate card and image verifier
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          base=Path('oneos/app-android/app/src/full')
+          p=base/'res/layout/systems_screen.xml'
+          s=p.read_text()
+          marker='    <androidx.recyclerview.widget.RecyclerView'
+          assert s.count(marker)==1
+          card='''    <TextView android:id="@+id/nightx_candidate_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="12dp" android:padding="20dp" android:background="@drawable/nightx_candidate_bg" android:textColor="#FFFFFF" android:textSize="18sp" android:text="NightXOS 2.0  •  Experimental&#10;Android 17 / ARM64 · Manage image" android:clickable="true" android:focusable="true" />
+          '''
+          p.write_text(s.replace(marker,card+marker))
+          (base/'res/drawable/nightx_candidate_bg.xml').write_text('<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="24dp"/><gradient android:startColor="#34205D" android:endColor="#7952B3" android:angle="0"/></shape>')
+          p=base/'kotlin/com/fahadali/oneos/ui/SystemsActivity.kt'
+          s=p.read_text()
+          marker='    private lateinit var pick: ActivityResultLauncher<Unit>'
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+'''
+              private val nightxPick = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+                  if (uri != null) {
+                      val app = applicationContext
+                      Toast.makeText(this, "Verifying NightXOS image…", Toast.LENGTH_LONG).show()
+                      Thread {
+                          val result = runCatching {
+                              val md = java.security.MessageDigest.getInstance("SHA-256")
+                              app.contentResolver.openInputStream(uri)!!.use { input ->
+                                  val buffer = ByteArray(65536)
+                                  var total = 0L
+                                  while (true) {
+                                      val n = input.read(buffer)
+                                      if (n < 0) break
+                                      total += n
+                                      require(total <= 4L * 1024 * 1024 * 1024)
+                                      md.update(buffer, 0, n)
+                                  }
+                              }
+                              val hash = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                              if (hash == "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca") "Candidate SHA-256 matches. Boot not verified." else "Image SHA-256 mismatch."
+                          }.getOrElse { "Verification failed: " + it.javaClass.simpleName }
+                          runOnUiThread { if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show() }
+                      }.start()
+                  }
+              }
+
+              fun manageNightXImage() {
+                  AlertDialog.Builder(this).setTitle("NightXOS 2.0")
+                      .setMessage("Experimental candidate. Verify the extracted img.gz locally. Switching is disabled until runtime validation.")
+                      .setPositiveButton("Select image") { _, _ -> nightxPick.launch(arrayOf("*/*")) }
+                      .setNeutralButton("Candidate artifact") { _, _ -> SystemsNav.open(this, "https://github.com/GameXOS/NightXOS/actions/runs/51663360453/artifacts/17799323783") }
+                      .setNegativeButton("Close", null).show()
+              }
+          ''')
+          marker='        super.onViewCreated(view, savedInstanceState)'
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+'\n        view.findViewById<View>(R.id.nightx_candidate_card)?.setOnClickListener { (activity as? SystemsActivity)?.manageNightXImage() }')
+          p.write_text(s)
+          PY
+          git -C oneos diff --check
       - name: Port SESL9 visual APIs to SESL8
         run: |
           python3 - <<'PY'
