@@ -45,7 +45,7 @@ jobs:
       - name: Resolve published SESL8 compatibility dependencies
         run: |
           python3 - <<'PY'
-          import os, re, base64, urllib.request, xml.etree.ElementTree as ET
+          import os, re, base64, urllib.request, xml.etree.ElementTree as ET, io, zipfile
           from pathlib import Path
           p=Path('oneos/app-android/gradle/libs.versions.toml')
           s=p.read_text()
@@ -63,7 +63,22 @@ jobs:
                   raise RuntimeError('No published SESL8 version for '+module)
               def key(v):
                   return tuple((1,int(x)) if x.isdigit() else (0,x) for x in re.split(r'(\d+)',v))
-              chosen=max(candidates,key=key)
+              chosen=None
+              for version in sorted(candidates,key=key,reverse=True):
+                  aar=url.rsplit('/',1)[0]+'/'+version+'/'+artifact+'-'+version+'.aar'
+                  req=urllib.request.Request(aar,headers={'Authorization':'Basic '+auth})
+                  with urllib.request.urlopen(req,timeout=60) as response:
+                      data=response.read()
+                  with zipfile.ZipFile(io.BytesIO(data)) as z:
+                      metadata=z.read('META-INF/com/android/build/gradle/aar-metadata.properties').decode()
+                  props=dict(line.split('=',1) for line in metadata.splitlines() if '=' in line and not line.startswith('#'))
+                  sdk=int(props.get('minCompileSdk','0'))
+                  minor=int(props.get('minCompileSdkMinor','0'))
+                  if sdk<36 or (sdk==36 and minor==0):
+                      chosen=version
+                      break
+              if chosen is None:
+                  raise RuntimeError('No SDK36-compatible SESL8 AAR for '+module)
               pins.append(module+'='+chosen)
               return 'module = "'+module+'", version = { strictly = "'+chosen+'"'
           s,n=re.subn(r'module = "(sesl\.[^"]+)", version = \{ strictly = "([^"]+-sesl9[^"]*)"',resolve,s)
