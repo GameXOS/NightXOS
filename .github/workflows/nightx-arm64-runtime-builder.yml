@@ -12,7 +12,7 @@ permissions:
 jobs:
   fetch-runtime:
     runs-on: ubuntu-24.04-arm
-    timeout-minutes: 40
+    timeout-minutes: 45
     env:
       BUILD_ID: '17174557'
       TARGET: aosp_cf_arm64_only_phone-userdebug
@@ -197,6 +197,42 @@ jobs:
           PY
           (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
           printf '%s\n' 'EROFS interfaces inventoried; full VINTF validation and partition sizing remain pending.' >> "$report/STATUS.txt"
+      - name: Boot unmodified ARM64 Cuttlefish baseline
+        shell: bash
+        run: |
+          sudo apt-get install -y qemu-system-arm
+          cf="$RUNNER_TEMP/cf"
+          report="$GITHUB_WORKSPACE/runtime-report"
+          mkdir -p "$RUNNER_TEMP/cvd-home" "$RUNNER_TEMP/qemu"
+          export HOME="$RUNNER_TEMP/cvd-home"
+          export ANDROID_HOST_OUT="$cf" ANDROID_PRODUCT_OUT="$cf"
+          export PATH="$cf/bin:$PATH"
+          cat > "$RUNNER_TEMP/qemu/qemu-system-aarch64" <<'EOF'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          args=()
+          for arg in "$@"; do
+            arg="${arg//accel=kvm/accel=tcg}"
+            [[ "$arg" != host ]] || arg=max
+            args+=("$arg")
+          done
+          exec /usr/bin/qemu-system-aarch64 "${args[@]}"
+          EOF
+          chmod +x "$RUNNER_TEMP/qemu/qemu-system-aarch64"
+          cd "$cf"
+          trap 'adb devices -l > "$report/adb-devices.txt" 2>&1 || true; find "$HOME" -type f -name "*.log" -exec cp --parents {} "$report/" \; 2>/dev/null || true; timeout 30 stop_cvd || true' EXIT
+          timeout 12m launch_cvd --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log"
+          for i in $(seq 1 60); do
+            if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              adb -e shell getprop > "$report/baseline-boot-properties.txt"
+              adb -e shell uname -m | tr -d '\r' | grep -Fx aarch64
+              adb -e shell getenforce | tee "$report/baseline-selinux.txt"
+              printf '%s\n' 'Unmodified Cuttlefish baseline boot verified; NightXOS candidate not booted.' >> "$report/STATUS.txt"
+              exit 0
+            fi
+            sleep 10
+          done
+          exit 1
       - uses: actions/upload-artifact@v4
         if: always()
         with:
