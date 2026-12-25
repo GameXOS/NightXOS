@@ -25,7 +25,11 @@ jobs:
           gradle-version: '8.9'
       - name: Build and test
         run: |
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          sdk_root="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          : "${sdk_root:?Android SDK root is missing}"
+          sdkmanager_bin="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+          test -x "$sdkmanager_bin" || { echo "Android SDK command-line tools missing"; exit 1; }
+          "$sdkmanager_bin" --sdk_root="$sdk_root" "platforms;android-35" "build-tools;35.0.0"
           gradle --no-daemon :app:testReleaseUnitTest :app:assembleRelease
       - name: Sign and verify APK
         env:
