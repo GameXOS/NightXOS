@@ -20,7 +20,7 @@ jobs:
       - name: Install archive tools
         run: |
           sudo apt-get update
-          sudo apt-get install -y libarchive-tools unzip android-sdk-libsparse-utils e2fsprogs
+          sudo apt-get install -y libarchive-tools unzip android-sdk-libsparse-utils e2fsprogs erofs-utils
           bsdtar --version
       - name: Download pinned official prebuilt runtime
         shell: bash
@@ -169,6 +169,34 @@ jobs:
           stat -c '%s' "$work/candidate.img" > "$report/candidate-size.txt"
           (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
           printf '%s\n' 'Dynamic partition extraction completed. Compatibility and boot still require review; no AVB changes or physical installation.' >> "$report/STATUS.txt"
+      - name: Compare EROFS baseline and NightXOS system interfaces
+        shell: bash
+        run: |
+          work="$RUNNER_TEMP/nightx"
+          report="$GITHUB_WORKSPACE/runtime-report"
+          mkdir -p "$work/inspect"
+          for role in system vendor product system_ext; do
+            part="$work/partitions/${role}_a.img"
+            test -s "$part"
+            fsck.erofs --extract="$work/inspect/$role" "$part" > "$report/$role-erofs.txt" 2>&1
+            find "$work/inspect/$role" -name build.prop -type f -exec cat {} + > "$report/$role.properties"
+            find "$work/inspect/$role" -path '*/etc/vintf/*' -type f -name '*.xml' > "$report/$role-vintf-files.txt"
+          done
+          debugfs -R 'ls -l /system/etc/vintf' "$work/candidate.img" > "$report/candidate-vintf.txt" 2>&1
+          debugfs -R 'ls -l /system/lib64' "$work/candidate.img" > "$report/candidate-lib64.txt" 2>&1
+          python3 - "$report" <<'PY'
+          import pathlib, sys, json
+          p=pathlib.Path(sys.argv[1])
+          def props(name):
+              return dict(line.split('=',1) for line in (p/name).read_text().splitlines() if '=' in line and not line.startswith('#'))
+          c=props('candidate-build.prop')
+          s=props('system.properties')
+          v=props('vendor.properties')
+          keys=['ro.build.version.sdk','ro.system.build.version.sdk','ro.vendor.build.version.sdk','ro.product.cpu.abilist','ro.vendor.build.version.release','ro.vndk.version','ro.vendor.api_level']
+          (p/'interface-comparison.json').write_text(json.dumps(dict(candidate={k:c.get(k) for k in keys},baseline_system={k:s.get(k) for k in keys},baseline_vendor={k:v.get(k) for k in keys},boot_verified=False,compatibility_verified=False),indent=2))
+          PY
+          (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
+          printf '%s\n' 'EROFS interfaces inventoried; full VINTF validation and partition sizing remain pending.' >> "$report/STATUS.txt"
       - uses: actions/upload-artifact@v4
         if: always()
         with:
