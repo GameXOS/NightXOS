@@ -120,8 +120,9 @@ jobs:
             [[ -f "$image" ]] || continue
             "$avb" info_image --image "$image" > "$report/$(basename "$image").txt"
           done
+          ln "$work/candidate.img" "$work/system.img"
           set +e
-          "$avb" verify_image --image "$work/candidate.img" > "$report/candidate-avb-verification.txt" 2>&1
+          "$avb" verify_image --image "$work/system.img" > "$report/candidate-avb-verification.txt" 2>&1
           status=$?
           set -e
           cat "$report/candidate-avb-verification.txt"
