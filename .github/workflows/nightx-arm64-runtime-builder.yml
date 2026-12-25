@@ -97,15 +97,57 @@ jobs:
           work="$RUNNER_TEMP/nightx"
           report="$GITHUB_WORKSPACE/runtime-report"
           test -f "$cf/super.img"
-          tool=$(find "$cf" -type f -name lpunpack -print -quit)
-          if [[ -z "$tool" ]]; then
-            sudo apt-get install -y android-sdk-liblp-utils
-            tool=$(command -v lpunpack)
-          fi
-          test -x "$tool"
           simg2img "$cf/super.img" "$work/super.raw"
           mkdir -p "$work/partitions"
-          "$tool" "$work/super.raw" "$work/partitions"
+          python3 - "$work/super.raw" "$work/partitions" <<'PY'
+          import hashlib, pathlib, struct, sys
+          src, out = pathlib.Path(sys.argv[1]), pathlib.Path(sys.argv[2])
+          with src.open('rb') as f:
+              f.seek(4096)
+              g = f.read(52)
+              magic, size = struct.unpack_from('<II', g)
+              assert magic == 0x616c4467 and size == 52
+              assert hashlib.sha256(g[:8]+bytes(32)+g[40:]).digest() == g[8:40]
+              maximum, slots, block = struct.unpack_from('<III', g, 40)
+              assert 128 <= maximum <= 4*1024*1024 and 1 <= slots <= 4
+              f.seek(12288)
+              m = f.read(maximum)
+              magic, major, minor, hs = struct.unpack_from('<IHHI', m)
+              assert magic == 0x414c5030 and major == 10 and 128 <= hs <= maximum
+              assert hashlib.sha256(m[:12]+bytes(32)+m[44:hs]).digest() == m[12:44]
+              ts = struct.unpack_from('<I', m, 44)[0]
+              assert hs+ts <= len(m)
+              tables = m[hs:hs+ts]
+              assert hashlib.sha256(tables).digest() == m[48:80]
+              def entries(i, minimum):
+                  off, count, stride = struct.unpack_from('<III', m, 80+12*i)
+                  assert stride >= minimum and off+count*stride <= len(tables)
+                  return [tables[off+j*stride:off+(j+1)*stride] for j in range(count)]
+              parts, extents, devices = entries(0,52), entries(1,24), entries(3,64)
+              assert len(devices) == 1, 'Multi-device super unsupported'
+              for p in parts:
+                  name = p[:36].split(bytes(1),1)[0].decode('ascii')
+                  if name not in {r+s for r in ('system','vendor','product','system_ext') for s in ('','_a','_b')}:
+                      continue
+                  _, first, count, _ = struct.unpack_from('<IIII',p,36)
+                  assert first+count <= len(extents)
+                  with (out/(name+'.img')).open('wb') as dest:
+                      for e in extents[first:first+count]:
+                          sectors, kind, target, device = struct.unpack_from('<QIQI',e)
+                          length = sectors*512
+                          assert length <= src.stat().st_size
+                          if kind == 1:
+                              dest.seek(length,1)
+                          else:
+                              assert kind == 0 and device == 0 and target*512+length <= src.stat().st_size
+                              f.seek(target*512)
+                              while length:
+                                  chunk=f.read(min(length,4*1024*1024))
+                                  assert chunk
+                                  dest.write(chunk)
+                                  length-=len(chunk)
+                      dest.truncate(dest.tell())
+          PY
           find "$work/partitions" -type f -exec file {} + > "$report/partition-layout.txt"
           test -s "$report/partition-layout.txt"
           for role in system vendor product system_ext; do
