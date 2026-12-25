@@ -42,6 +42,36 @@ jobs:
               assert s.count(old)==1, str(p)
               p.write_text(s.replace(old,'compileSdk { version = release(36) }'))
           PY
+      - name: Resolve published SESL8 compatibility dependencies
+        run: |
+          python3 - <<'PY'
+          import os, re, base64, urllib.request, xml.etree.ElementTree as ET
+          from pathlib import Path
+          p=Path('oneos/app-android/gradle/libs.versions.toml')
+          s=p.read_text()
+          auth=base64.b64encode((os.environ['GH_PACKAGES_USER']+':'+os.environ['GH_PACKAGES_TOKEN']).encode()).decode()
+          pins=[]
+          def resolve(m):
+              module, old=m.groups()
+              group, artifact=module.split(':')
+              url='https://maven.pkg.github.com/tribalfs/*/'+group.replace('.','/')+'/'+artifact+'/maven-metadata.xml'
+              req=urllib.request.Request(url,headers={'Authorization':'Basic '+auth})
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  versions=[v.text for v in ET.fromstring(response.read()).findall('./versioning/versions/version')]
+              candidates=[v for v in versions if v and '-sesl8' in v]
+              if not candidates:
+                  raise RuntimeError('No published SESL8 version for '+module)
+              def key(v):
+                  return tuple((1,int(x)) if x.isdigit() else (0,x) for x in re.split(r'(\d+)',v))
+              chosen=max(candidates,key=key)
+              pins.append(module+'='+chosen)
+              return 'module = "'+module+'", version = { strictly = "'+chosen+'"'
+          s,n=re.subn(r'module = "(sesl\.[^"]+)", version = \{ strictly = "([^"]+-sesl9[^"]*)"',resolve,s)
+          assert n==17, n
+          p.write_text(s)
+          Path('sesl8-resolved.txt').write_text('\n'.join(pins)+'\n')
+          print('\n'.join(pins))
+          PY
       - name: Apply NightXOS branding without changing runtime gates
         run: |
           python3 - <<'PY'
@@ -103,7 +133,7 @@ jobs:
         run: |
           mkdir output
           cp oneos/app-android/app/build/outputs/apk/full/debug/*.apk output/
-          cp oneos/LICENSE oneos/NOTICE output/
+          cp oneos/LICENSE oneos/NOTICE sesl8-resolved.txt output/
           git -C oneos diff > output/branding.patch
           printf '%s\n' 'Internal UI test only; compiled against SDK 36, not upstream SDK 37. Original image pins and runtime gates retained. NightXOS guest image not supported for switching. Do not install on a physical device.' > output/STATUS.txt
       - uses: actions/upload-artifact@v4
