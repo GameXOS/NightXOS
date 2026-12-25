@@ -232,6 +232,14 @@ jobs:
               grep -q 'File not found' "$report/apex-$module-after.txt"
             fi
           done
+          # Run 51837589289: filenames differ but both declare com.android.compos.
+          test -s "$work/official-system-ext/apex/com.android.compos.apex"
+          debugfs -R "dump /system/apex/com.google.android.compos.apex $work/google-compos.apex" "$work/signed/system.img"
+          test -s "$work/google-compos.apex"
+          sha256sum "$work/google-compos.apex" "$work/official-system-ext/apex/com.android.compos.apex" >> "$report/duplicate-apex-sha256.txt"
+          debugfs -w -R "rm /system/apex/com.google.android.compos.apex" "$work/signed/system.img"
+          debugfs -R "stat /system/apex/com.google.android.compos.apex" "$work/signed/system.img" > "$report/apex-compos-after.txt" 2>&1
+          grep -q 'File not found' "$report/apex-compos-after.txt"
           test -s "$report/duplicate-apex-sha256.txt"
           e2fsck -fy "$work/signed/system.img" > "$report/mount-repair-fsck.txt" 2>&1 || test "$?" = 1
           e2fsck -fn "$work/signed/system.img" >> "$report/mount-repair-fsck.txt" 2>&1
