@@ -1,6 +1,15 @@
 name: NightXOS Universal Build
 on:
   workflow_dispatch:
+    inputs:
+      release_tag:
+        description: New catalog prerelease tag (blank for preview only)
+        type: string
+        required: false
+      previous_tag:
+        description: Existing complete catalog to preserve
+        type: string
+        default: v0.5.79-experimental
 permissions:
   contents: read
   actions: read
@@ -93,6 +102,8 @@ jobs:
           path: dist/
           if-no-files-found: error
   catalog:
+    permissions:
+      contents: write
     if: always()
     needs: build
     runs-on: ubuntu-24.04
@@ -112,3 +123,41 @@ jobs:
         with:
           name: NightXOS-universal-signed-preview
           path: out/
+      - name: Publish complete catalog prerelease
+        if: inputs.release_tag != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.release_tag }}
+          PREVIOUS: ${{ inputs.previous_tag }}
+          APPROVED: ${{ vars.NIGHTX_FDROID_DISTRIBUTION_APPROVED }}
+        run: |
+          set -euo pipefail
+          test "$APPROVED" = true
+          [[ "$TAG" =~ ^v[0-9][a-zA-Z0-9.-]*$ ]]
+          mkdir -p previous merged
+          gh release download --pattern '*.apk' --dir previous -- "$PREVIOUS"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          python3 - "$tools" <<'PY'
+          import pathlib, subprocess, re, sys, shutil
+          tools=pathlib.Path(sys.argv[1])
+          def info(p):
+              b=subprocess.check_output([str(tools/'aapt'),'dump','badging',str(p)],text=True)
+              m=re.search(r"package: name='([^']+)' versionCode='([0-9]+)'",b)
+              assert m and 'application-debuggable' not in b
+              s=subprocess.check_output([str(tools/'apksigner'),'verify','--print-certs',str(p)],text=True)
+              cert=re.findall(r'certificate SHA-256 digest: ([a-fA-F0-9]+)',s)
+              assert cert
+              return m[1],int(m[2]),tuple(sorted(cert))
+          apps={}
+          for p in sorted(pathlib.Path('previous').glob('*.apk'))+sorted(pathlib.Path('out').glob('*.apk')):
+              pkg,v,cert=info(p)
+              if pkg in apps:
+                  old,ov,oc=apps[pkg]
+                  if cert!=oc: raise SystemExit('Signing mismatch: '+pkg)
+                  if v<=ov: continue
+              apps[pkg]=(p,v,cert)
+          for pkg,(p,v,cert) in apps.items():
+              shutil.copyfile(p,pathlib.Path('merged')/(pkg+'_'+str(v)+'.apk'))
+          PY
+          (cd merged && sha256sum *.apk > SHA256SUMS)
+          gh release create --target "$GITHUB_SHA" --prerelease --title "NightXOS experimental app catalog" --notes "Signed APK catalog; system boot not verified. Previous versions retained when new builds fail." -- "$TAG" merged/*
