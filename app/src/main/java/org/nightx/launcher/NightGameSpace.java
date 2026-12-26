@@ -104,13 +104,58 @@ final class NightGameSpace {
         SharedPreferences profilePrefs = home.getSharedPreferences("night_performance", 0);
         NightPerformanceProfile selected = NightPerformanceProfile.fromStored(
             profilePrefs.getString("profile", null));
-        details += "\n" + home.t("Saved profile (preference only)", "Kayıtlı profil (yalnızca tercih)")
+        details += "\n" + home.t("Saved profile (panel preference)", "Kayıtlı profil (panel tercihi)")
             + ": " + selected.name();
-        new AlertDialog.Builder(home).setTitle("Night Performance Center")
+        details += "\n" + home.t("Display preference applies only to this panel; Android may override it.",
+            "Ekran tercihi yalnızca bu panel için geçerlidir; Android değiştirebilir.");
+        AlertDialog panel = new AlertDialog.Builder(home).setTitle("Night Performance Center")
             .setMessage(details)
             .setNeutralButton(home.t("Profile","Profil"), (d,w)->chooseProfile(home, profilePrefs))
             .setPositiveButton(home.t("Refresh","Yenile"),(d,w)->showPerformance(home))
-            .setNegativeButton(android.R.string.cancel,null).show();
+            .setNegativeButton(android.R.string.cancel,null).create();
+        android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
+        Runnable update = new Runnable() {
+            @Override public void run() {
+                if (!panel.isShowing()) return;
+                applyPanelRate(home, panel, selected);
+                handler.postDelayed(this, 1000L);
+            }
+        };
+        panel.setOnDismissListener(d -> handler.removeCallbacks(update));
+        panel.show();
+        update.run();
+    }
+
+    // Only this dialog's window is affected; no global settings or game windows.
+    private static void applyPanelRate(Home home, AlertDialog panel, NightPerformanceProfile profile) {
+        android.view.Window window = panel.getWindow();
+        if (window == null) return;
+        float preferred = 0f;
+        try {
+            android.os.PowerManager power = home.getSystemService(android.os.PowerManager.class);
+            if (android.os.Build.VERSION.SDK_INT >= 29 && power != null) {
+                android.view.Display display = window.getWindowManager().getDefaultDisplay();
+                android.view.Display.Mode active = display.getMode();
+                java.util.ArrayList<Float> rates = new java.util.ArrayList<>();
+                for (android.view.Display.Mode mode : display.getSupportedModes()) {
+                    if (mode.getPhysicalWidth() == active.getPhysicalWidth()
+                            && mode.getPhysicalHeight() == active.getPhysicalHeight()) {
+                        rates.add(mode.getRefreshRate());
+                    }
+                }
+                float[] supported = new float[rates.size()];
+                for (int i = 0; i < supported.length; i++) supported[i] = rates.get(i);
+                preferred = profile.preferredRate(supported, power.getCurrentThermalStatus(), power.isPowerSaveMode());
+            }
+        } catch (RuntimeException ignored) { preferred = 0f; }
+        try {
+            android.view.WindowManager.LayoutParams params = window.getAttributes();
+            if (params.preferredRefreshRate != preferred) {
+                params.preferredRefreshRate = preferred;
+                window.setAttributes(params);
+            }
+        } catch (RuntimeException ignored) { }
+
     }
     private static void chooseProfile(Home home, SharedPreferences prefs) {
         NightPerformanceProfile[] profiles = NightPerformanceProfile.values();
@@ -118,7 +163,7 @@ final class NightGameSpace {
         NightPerformanceProfile current = NightPerformanceProfile.fromStored(prefs.getString("profile", null));
         int[] selection = {current.ordinal()};
         new AlertDialog.Builder(home)
-            .setTitle(home.t("Display preference (not applied yet)", "Ekran tercihi (henüz uygulanmıyor)"))
+            .setTitle(home.t("Display preference (panel only)", "Ekran tercihi (yalnızca panel)"))
             .setSingleChoiceItems(labels, selection[0], (d,i)->selection[0]=i)
             .setPositiveButton(home.t("Save","Kaydet"), (d,w)->{
                 prefs.edit().putString("profile", profiles[selection[0]].name()).apply();
