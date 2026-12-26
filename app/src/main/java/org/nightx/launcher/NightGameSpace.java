@@ -111,7 +111,7 @@ final class NightGameSpace {
         AlertDialog panel = new AlertDialog.Builder(home).setTitle("Night Performance Center")
             .setMessage(details)
             .setNeutralButton(home.t("Profile","Profil"), (d,w)->chooseProfile(home, profilePrefs))
-            .setPositiveButton(home.t("Refresh","Yenile"),(d,w)->showPerformance(home))
+            .setPositiveButton(home.t("Frame timing","Kare süresi"),null)
             .setNegativeButton(android.R.string.cancel,null).create();
         android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable update = new Runnable() {
@@ -121,8 +121,45 @@ final class NightGameSpace {
                 handler.postDelayed(this, 1000L);
             }
         };
-        panel.setOnDismissListener(d -> handler.removeCallbacks(update));
+        // FrameMetrics measures rendered frames in this dialog, not external games.
+        final long[] frameCount = {0};
+        final long[] totalNanos = {0};
+        final String baseDetails = details;
+        android.view.Window.OnFrameMetricsAvailableListener listener = (window, metrics, dropped) -> {
+            long duration = metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION);
+            if (duration > 0 && totalNanos[0] <= Long.MAX_VALUE - duration) {
+                frameCount[0]++;
+                totalNanos[0] += duration;
+            }
+        };
         panel.show();
+        android.view.Window measuredWindow = panel.getWindow();
+        boolean registered = false;
+        if (measuredWindow != null) {
+            try {
+                measuredWindow.addOnFrameMetricsAvailableListener(listener, handler);
+                registered = true;
+            } catch (RuntimeException ignored) { }
+        }
+        final boolean observing = registered;
+        // Publish a snapshot only on demand, avoiding a self-generated animation loop.
+        panel.setOnDismissListener(d -> {
+            handler.removeCallbacks(update);
+            if (observing) {
+                try { measuredWindow.removeOnFrameMetricsAvailableListener(listener); }
+                catch (RuntimeException ignored) { }
+            }
+        });
+        panel.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+            String timing = home.t("Unavailable", "Kullanılamıyor");
+            if (frameCount[0] > 0) {
+                timing = String.format(Locale.getDefault(), "%.2f ms (%d)", 
+                    totalNanos[0] / (double) frameCount[0] / 1000000.0, frameCount[0]);
+            }
+            panel.setMessage(baseDetails + "\n" + home.t(
+                "Panel mean rendered frame duration (samples; not game FPS)",
+                "Panel ortalama kare süresi (örnek sayısı; oyun FPS değil)") + ": " + timing);
+        });
         update.run();
     }
 
