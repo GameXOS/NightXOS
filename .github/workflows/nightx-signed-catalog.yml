@@ -1,0 +1,95 @@
+name: NightXOS signed app catalog
+on:
+  push:
+    branches: [main]
+    paths: ['.github/workflows/nightx-signed-catalog.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: signed-app-catalog
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: NightLauncher, dir: '.', module: app}
+          - {name: NightChat, dir: nightchat, module: app}
+          - {name: NightBrowser, dir: browser/android, module: app}
+          - {name: NightLockScreen, dir: lockscreen, module: app}
+          - {name: NightManager, dir: manager, module: app}
+          - {name: NightUI, dir: nightui, module: ui}
+          - {name: NightControlCenter, dir: nightui, module: cc}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Build and test release
+        env:
+          PROJECT: ${{ matrix.dir }}
+          MODULE: ${{ matrix.module }}
+        run: gradle -p "$PROJECT" --no-daemon ":${MODULE}:assembleRelease" ":${MODULE}:testReleaseUnitTest" ":${MODULE}:lintRelease"
+      - name: Sign and verify
+        env:
+          PROJECT: ${{ matrix.dir }}
+          MODULE: ${{ matrix.module }}
+          APP: ${{ matrix.name }}
+          KEYSTORE_B64: ${{ secrets.APK_KEYSTORE_B64 }}
+          STOREPASS: ${{ secrets.APK_STOREPASS }}
+          KEYPASS: ${{ secrets.APK_KEYPASS }}
+          KEYALIAS: ${{ secrets.APK_KEYALIAS }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?}" "${STOREPASS:?}" "${KEYPASS:?}" "${KEYALIAS:?}"
+          umask 077
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 -d > "$tmp/key.p12"
+          mapfile -t apks < <(find "$PROJECT/$MODULE/build/outputs/apk/release" -name '*.apk' -type f)
+          test "${#apks[@]}" = 1
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          mkdir -p output
+          "$tools/zipalign" -P 16 -f 4 "${apks[0]}" "$tmp/aligned.apk"
+          "$tools/apksigner" sign --ks "$tmp/key.p12" --ks-key-alias "$KEYALIAS" --ks-pass env:STOREPASS --key-pass env:KEYPASS --out "output/$APP.apk" "$tmp/aligned.apk"
+          "$tools/apksigner" verify --print-certs "output/$APP.apk"
+          "$tools/aapt" dump badging "output/$APP.apk" > "$tmp/badging"
+          ! grep -q '^application-debuggable' "$tmp/badging"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: signed-catalog-${{ matrix.name }}
+          path: output/*.apk
+          if-no-files-found: error
+  publish:
+    needs: build
+    if: ${{ always() && !cancelled() }}
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: signed-catalog-*
+          merge-multiple: true
+          path: catalog
+      - name: Publish verified apps to separate catalog release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test -n "$(find catalog -name '*.apk' -print -quit)"
+          tag=fdroid-app-catalog
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NightXOS signed app catalog" --notes "Experimental signed applications; device compatibility not verified."
+          fi
+          gh release upload "$tag" catalog/*.apk --repo "$GITHUB_REPOSITORY" --clobber
