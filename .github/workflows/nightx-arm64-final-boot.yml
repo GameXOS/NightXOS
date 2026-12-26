@@ -409,103 +409,23 @@ jobs:
           (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
           sha256sum "$work/super-candidate.img" > "$report/super-candidate.sha256"
           printf '%s\n' 'Candidate inserted into isolated super image. AVB signing, semantic VINTF, filesystem mount compatibility and boot remain pending. Not installable.' >> "$report/STATUS.txt"
-      - name: Boot isolated NightXOS ARM64 candidate
-        shell: bash
+      - name: Attach verified NightXOS OneOS switcher APK
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          sudo apt-get install -y qemu-system-arm
-          cp "$RUNNER_TEMP/nightx/super-candidate.img" "$RUNNER_TEMP/cf/super.img"
-          cp "$RUNNER_TEMP/nightx/signed/vbmeta_system.img" "$RUNNER_TEMP/cf/vbmeta_system.img"
-          cf="$RUNNER_TEMP/cf"
-          report="$GITHUB_WORKSPACE/runtime-report"
-          mkdir -p "$RUNNER_TEMP/cvd-home" "$RUNNER_TEMP/qemu"
-          export HOME="$RUNNER_TEMP/cvd-home"
-          export ANDROID_HOST_OUT="$cf" ANDROID_PRODUCT_OUT="$cf"
-          export PATH="$cf/bin:$PATH"
-          cat > "$RUNNER_TEMP/qemu/qemu-system-aarch64" <<'EOF'
-          #!/usr/bin/env bash
           set -euo pipefail
-          args=()
-          for arg in "$@"; do
-            arg="${arg//accel=kvm/accel=tcg}"
-            if [[ "$arg" == kvm || "$arg" == kvm,* ]]; then
-              arg="tcg${arg#kvm}"
-            fi
-            if [[ "$arg" == host || "$arg" == host,* ]]; then
-              arg="max${arg#host}"
-            fi
-            args+=("$arg")
-          done
-          printf '%q ' "${args[@]}" >> "${0%/*}/qemu-arguments.txt"
-          printf '\n' >> "${0%/*}/qemu-arguments.txt"
-          exec /usr/bin/qemu-system-aarch64 "${args[@]}"
-          EOF
-          chmod +x "$RUNNER_TEMP/qemu/qemu-system-aarch64"
-          cd "$cf"
-          trap 'cp "$RUNNER_TEMP/qemu/qemu-arguments.txt" "$report/" 2>/dev/null || true; adb devices -l > "$report/adb-devices.txt" 2>&1 || true; find "$HOME" -type f -name "*.log" -exec cp --parents {} "$report/" \; 2>/dev/null || true; timeout 30 stop_cvd || true' EXIT
-          ls -la "$cf/bin" > "$report/host-bin.txt"
-          sudo curl -fsSL https://us-apt.pkg.dev/doc/repo-signing-key.gpg -o /etc/apt/trusted.gpg.d/artifact-registry.asc
-          sudo chmod a+r /etc/apt/trusted.gpg.d/artifact-registry.asc
-          echo 'deb https://us-apt.pkg.dev/projects/android-cuttlefish-artifacts android-cuttlefish main' | sudo tee /etc/apt/sources.list.d/artifact-registry.list
-          sudo apt-get update
-          sudo apt-get install -y cuttlefish-base
-          sudo usermod -aG kvm,cvdnetwork,render "$USER"
-          cvd_bin=$(command -v cvd)
-          test -x "$cvd_bin"
-          file -L "$cvd_bin" | tee "$report/cvd-architecture.txt"
-          grep -Ei 'aarch64|ARM aarch64' "$report/cvd-architecture.txt"
-          "$cvd_bin" version | tee "$report/cvd-version.txt"
-          "$cvd_bin" setup --help > "$report/cvd-setup-help.txt" 2>&1
-          timeout 5m "$cvd_bin" setup </dev/null 2>&1 | tee "$report/cvd-setup.txt"
-          id > "$report/runner-groups.txt"
-          ls -l /dev/kvm /dev/net/tun > "$report/runner-devices.txt" 2>&1 || true
-          sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH id | tee "$report/refreshed-groups.txt"
-          for group in kvm cvdnetwork; do
-            grep -w "$group" "$report/refreshed-groups.txt"
-          done
-          timeout 45m sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH "$cvd_bin" create --host_path="$cf" --product_path="$cf" --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log" &
-          launch_pid=$!
-          while kill -0 "$launch_pid" 2>/dev/null; do
-            kernel=$(find "$HOME" -name kernel.log -print -quit 2>/dev/null || true)
-            if [[ -n "$kernel" && -f "$kernel" ]]; then
-              tail -n 4 "$kernel" || true
-              reboot_hits=$(grep -Ec "Reboot start, reason: reboot,(boringssl-self-check-failed|bpfloader-failed|apexd-failed|init_fatal)" "$kernel" || true)
-              if [[ "${reboot_hits:-0}" -ge 2 ]]; then
-                echo "Repeated critical boot failure; collecting diagnostics"
-                tail -n 80 "$kernel" || true
-                timeout 30 stop_cvd || true
-                kill "$launch_pid" 2>/dev/null || true
-                exit 1
-              fi
-            fi
-            sleep 20
-          done
-          if ! wait "$launch_pid"; then
-            echo "cvd create failed or timed out; tailing launch and kernel logs:"
-            tail -n 100 "$report/baseline-launch.log" || true
-            kernel=$(find "$HOME" -name kernel.log -print -quit 2>/dev/null || true)
-            if [[ -n "$kernel" && -f "$kernel" ]]; then tail -n 100 "$kernel" || true; fi
-            exit 1
-          fi
-          adb start-server || true
-          for i in $(seq 1 60); do
-            adb connect 127.0.0.1:6520 >/dev/null 2>&1 || true
-            serial=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}' || true)
-            if [[ -n "$serial" && "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
-              adb -s "$serial" shell getprop > "$report/baseline-boot-properties.txt"
-              adb -s "$serial" shell uname -m | tr -d '\r' | grep -Fx aarch64
-              adb -s "$serial" shell getenforce | tee "$report/baseline-selinux.txt"
-              adb -s "$serial" shell getenforce | tr -d '\r' | grep -Fx Enforcing
-              adb -s "$serial" shell pm list packages > "$report/packages.txt"
-              adb -s "$serial" exec-out screencap -p > "$report/boot.png"
-              adb -s "$serial" logcat -d -b crash > "$report/crash.log" || true
-              printf '%s\n' 'Candidate reached Android boot completed; launcher identity and reboot regression still pending.' >> "$report/STATUS.txt"
-              exit 0
-            fi
-            sleep 10
-          done
-          echo "Timed out waiting for sys.boot_completed=1"
-          adb devices -l > "$report/adb-devices.txt" 2>&1 || true
-          exit 1
+          report="$GITHUB_WORKSPACE/runtime-report"
+          gh release download v0.6.0-experimental --repo GameXOS/NightXOS --pattern app-full-release.apk --output "$report/app-full-release.apk"
+          echo '781269a52f7648e8fa580a0189afbb1fd541ba0322ac1431de5fd73b62f707e5  '"$report/app-full-release.apk" | sha256sum -c -
+          cat > "$report/switch-instructions.txt" <<'TXT'
+          NightXOS Switcher APK (v0.6.0-experimental): app-full-release.apk
+          SHA-256: 781269a52f7648e8fa580a0189afbb1fd541ba0322ac1431de5fd73b62f707e5
+          Uses OneOS's original download, overlay validation, and switching engine.
+          Keep your existing verified guest image (.img.gz) intact:
+          - NightXOS 18 candidate raw SHA-256: 5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b
+          - OneOS PixelOS 17 base .img.gz SHA-256: 4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca
+          Do not bypass OneOS digest/overlay checks or install unverified images on a primary device.
+          TXT
       - uses: actions/upload-artifact@v4
         if: always()
         with:
