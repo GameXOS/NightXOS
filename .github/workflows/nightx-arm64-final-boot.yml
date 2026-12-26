@@ -409,23 +409,6 @@ jobs:
           (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
           sha256sum "$work/super-candidate.img" > "$report/super-candidate.sha256"
           printf '%s\n' 'Candidate inserted into isolated super image. AVB signing, semantic VINTF, filesystem mount compatibility and boot remain pending. Not installable.' >> "$report/STATUS.txt"
-      - name: Attach verified NightXOS OneOS switcher APK
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          report="$GITHUB_WORKSPACE/runtime-report"
-          gh release download v0.6.0-experimental --repo GameXOS/NightXOS --pattern app-full-release.apk --output "$report/app-full-release.apk"
-          echo '781269a52f7648e8fa580a0189afbb1fd541ba0322ac1431de5fd73b62f707e5  '"$report/app-full-release.apk" | sha256sum -c -
-          cat > "$report/switch-instructions.txt" <<'TXT'
-          NightXOS Switcher APK (v0.6.0-experimental): app-full-release.apk
-          SHA-256: 781269a52f7648e8fa580a0189afbb1fd541ba0322ac1431de5fd73b62f707e5
-          Uses OneOS's original download, overlay validation, and switching engine.
-          Keep your existing verified guest image (.img.gz) intact:
-          - NightXOS 18 candidate raw SHA-256: 5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b
-          - OneOS PixelOS 17 base .img.gz SHA-256: 4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca
-          Do not bypass OneOS digest/overlay checks or install unverified images on a primary device.
-          TXT
       - uses: actions/upload-artifact@v4
         if: always()
         with:

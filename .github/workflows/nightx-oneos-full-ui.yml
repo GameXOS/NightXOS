@@ -274,20 +274,41 @@ jobs:
                       Toast.makeText(this, "Verifying NightXOS image…", Toast.LENGTH_LONG).show()
                       Thread {
                           val result = runCatching {
-                              val md = java.security.MessageDigest.getInstance("SHA-256")
-                              java.util.zip.GZIPInputStream(app.contentResolver.openInputStream(uri) ?: error("Cannot open image"), 65536).use { input ->
-                                  val buffer = ByteArray(65536)
-                                  var total = 0L
+                              val rawStream = app.contentResolver.openInputStream(uri) ?: error("Cannot open image")
+                              val bis = java.io.BufferedInputStream(rawStream, 65536)
+                              bis.mark(2)
+                              val b1 = bis.read()
+                              val b2 = bis.read()
+                              bis.reset()
+                              val isGzip = (b1 == 0x1f && b2 == 0x8b)
+                              val fileMd = java.security.MessageDigest.getInstance("SHA-256")
+                              val fileDis = java.security.DigestInputStream(bis, fileMd)
+                              val rawMd = if (isGzip) java.security.MessageDigest.getInstance("SHA-256") else fileMd
+                              val buffer = ByteArray(65536)
+                              var total = 0L
+                              val stream: java.io.InputStream = if (isGzip) java.util.zip.GZIPInputStream(fileDis, 65536) else fileDis
+                              stream.use { input ->
                                   while (true) {
                                       val n = input.read(buffer)
                                       if (n < 0) break
                                       total += n
                                       require(total <= 7L * 1024 * 1024 * 1024)
-                                      md.update(buffer, 0, n)
+                                      if (isGzip) rawMd.update(buffer, 0, n)
+                                  }
+                                  if (isGzip) {
+                                      while (fileDis.read(buffer) >= 0) { }
                                   }
                               }
-                              val hash = md.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
-                              if (hash == "5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b") "Candidate raw image SHA-256 matches. Boot not verified." else "Raw image SHA-256 mismatch. Select the extracted NightXOS candidate img.gz, not the ZIP."
+                              val fileHash = fileMd.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                              val rawHash = if (isGzip) rawMd.digest().joinToString("") { "%02x".format(it.toInt() and 255) } else fileHash
+                              when {
+                                  rawHash == "5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b" ->
+                                      "NightXOS 18 candidate raw image SHA-256 matches (" + (if (isGzip) "img.gz" else "raw img") + "). Close this dialog and use OneOS's original switcher list below (boot not yet verified)."
+                                  fileHash == "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca" ->
+                                      "OneOS PixelOS 17 base img.gz SHA-256 matches. Close this dialog and use OneOS's original switcher list below to start switch mode."
+                                  else ->
+                                      "Image SHA-256 mismatch. Select your verified PixelOS 17 .img.gz or NightXOS 18 candidate image."
+                              }
                           }.getOrElse { "Verification failed: " + it.javaClass.simpleName }
                           runOnUiThread { if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show() }
                       }.start()
@@ -334,8 +355,8 @@ jobs:
               }
 
               fun manageNightXImage() {
-                  AlertDialog.Builder(this).setTitle("NightXOS 2.0 • Experimental")
-                      .setMessage("Uses OneOS original download, digest verification, and switching flow below without modifying runtime gates." + 10.toChar() + nightxCompatibility())
+                  AlertDialog.Builder(this).setTitle("NightXOS 2.0 • Switch & Verify")
+                      .setMessage("Uses OneOS's original download, digest verification, overlay checks, and switching flow in the systems list directly below." + 10.toChar() + "Verify img.gz checks both PixelOS 17 base (.img.gz) and NightXOS 18 candidate (raw) digests." + 10.toChar() + nightxCompatibility())
                       .setPositiveButton("Verify img.gz") { _, _ -> nightxPick.launch(arrayOf("*/*")) }
                       .setNeutralButton("Experimental profiles") { _, _ -> showNightXProfiles() }
                       .setNegativeButton("Repo releases") { _, _ -> SystemsNav.open(this, "__REPO_RELEASES__") }
@@ -520,13 +541,43 @@ jobs:
           name: NightXOS-emulator-launch-diagnostics
           path: emulator-results/
           if-no-files-found: warn
+      - name: Stage verified switcher APK and instructions
+        env:
+          BASE_TAG: ${{ inputs.base_release_tag || 'v0.6.0-experimental' }}
+          BASE_ASSET: ${{ inputs.base_asset_name || 'app-full-release.apk' }}
+        run: |
+          set -euo pipefail
+          test -s "repo-release-input/$BASE_ASSET"
+          sha=$(awk -F= '$1=="sha256"{print $2}' repo-release-input/release-metadata.txt)
+          cat > repo-release-input/switch-instructions.txt <<TXT
+          NightXOS OneOS Switcher Bundle
+          Verified release APK: $BASE_ASSET ($BASE_TAG from $GITHUB_REPOSITORY)
+          SHA-256: $sha
+
+          Uses OneOS's original download, overlay validation, and switching engine.
+          To switch mode with your existing verified guest image (.img.gz):
+          1. Install the built NightXOS OneOS Full UI APK (or $BASE_ASSET) alongside its staged guest manager.
+          2. Open the NightXOS 2.0 card to verify your existing .img.gz SHA-256:
+             - OneOS PixelOS 17 base .img.gz file SHA-256: 4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca
+             - NightXOS 18 candidate raw image SHA-256: 5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b
+          3. Return to the OneOS systems list directly below the card to start switch mode.
+          Do not bypass OneOS digest/overlay checks or install unverified images on a primary device.
+          TXT
+          if [[ -d release-output ]]; then
+            cp repo-release-input/release-metadata.txt repo-release-input/switch-instructions.txt release-output/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-OneOS-switcher-apk
+          path: repo-release-input/
+          if-no-files-found: error
       - name: Collect internal test APK
         run: |
           mkdir output
           cp oneos/app-android/app/build/outputs/apk/full/debug/*.apk output/
-          cp oneos/LICENSE oneos/NOTICE sesl8-resolved.txt output/
+          cp oneos/LICENSE oneos/NOTICE sesl8-resolved.txt repo-release-input/release-metadata.txt repo-release-input/switch-instructions.txt output/
           git -C oneos diff > output/branding.patch
-          printf '%s\n' 'Internal UI test only; compiled against SDK 36.1, not upstream SDK 37. Original image pins and runtime gates retained. NightXOS guest image not supported for switching. Do not install on a physical device.' > output/STATUS.txt
+          printf '%s\n' 'Internal UI test build; compiled against SDK 36.1, not upstream SDK 37. Original OneOS image pins, overlay checks, and switching gates retained. See switch-instructions.txt for verified switcher APK and .img.gz digests.' > output/STATUS.txt
       - uses: actions/upload-artifact@v4
         with:
           name: NightXOS-OneOS-full-ui-internal-test
