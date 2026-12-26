@@ -124,8 +124,28 @@ final class NightGameSpace {
         // FrameMetrics measures rendered frames in this dialog, not external games.
         final long[] frameCount = {0};
         final long[] totalNanos = {0};
+        final long[] previousVsync = {0};
+        final long[] cadenceCount = {0};
+        final long[] cadenceNanos = {0};
         final String baseDetails = details;
         android.view.Window.OnFrameMetricsAvailableListener listener = (window, metrics, dropped) -> {
+            // VSYNC timestamps measure cadence, unlike reciprocal render duration.
+            long stamp = metrics.getMetric(android.view.FrameMetrics.VSYNC_TIMESTAMP);
+            if (dropped > 0 || stamp <= 0 || metrics.getMetric(android.view.FrameMetrics.FIRST_DRAW_FRAME) == 1) {
+                previousVsync[0] = 0;
+                cadenceCount[0] = 0;
+                cadenceNanos[0] = 0;
+            } else {
+                long delta = stamp - previousVsync[0];
+                if (previousVsync[0] > 0 && delta > 0 && delta <= 250000000L) {
+                    cadenceCount[0]++;
+                    cadenceNanos[0] += delta;
+                } else {
+                    cadenceCount[0] = 0;
+                    cadenceNanos[0] = 0;
+                }
+                previousVsync[0] = stamp;
+            }
             long duration = metrics.getMetric(android.view.FrameMetrics.TOTAL_DURATION);
             if (duration > 0 && totalNanos[0] <= Long.MAX_VALUE - duration) {
                 frameCount[0]++;
@@ -156,7 +176,15 @@ final class NightGameSpace {
                 timing = String.format(Locale.getDefault(), "%.2f ms (%d)", 
                     totalNanos[0] / (double) frameCount[0] / 1000000.0, frameCount[0]);
             }
+            String cadence = home.t("Unavailable", "Kullanılamıyor");
+            if (cadenceCount[0] >= 5 && cadenceNanos[0] > 0
+                    && System.nanoTime() - previousVsync[0] < 1000000000L) {
+                cadence = String.format(Locale.getDefault(), "%.1f fps (%d intervals)",
+                    cadenceCount[0] * 1000000000.0 / cadenceNanos[0], cadenceCount[0]);
+            }
             panel.setMessage(baseDetails + "\n" + home.t(
+                "Recent panel VSYNC cadence (not presented/game FPS)",
+                "Son panel VSYNC kare ritmi (gösterilen/oyun FPS değil)") + ": " + cadence + "\n" + home.t(
                 "Panel mean rendered frame duration (samples; not game FPS)",
                 "Panel ortalama kare süresi (örnek sayısı; oyun FPS değil)") + ": " + timing);
         });
