@@ -22,7 +22,7 @@ jobs:
             dir: .
           - name: NightAI
             repo: fgna/android-llm-service
-            sha: 1a763a1f38dedef718cd37f74a8195c0aa95641c
+            sha: d241b8d48b83fc37478d66b8309e5ff9f51d52bb
             dir: .
           - name: NightScanner
             repo: iFleey/PPOCR-Android
