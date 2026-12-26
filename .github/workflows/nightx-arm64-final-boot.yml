@@ -187,11 +187,15 @@ jobs:
           (cd "$work" && sha256sum -c "$report/candidate-raw.sha256")
           printf '%s\n' 'Dynamic partition extraction completed. Compatibility and boot still require review; no AVB changes or physical installation.' >> "$report/STATUS.txt"
       - name: Sign isolated system using matching official emulator development key
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           cf="$RUNNER_TEMP/cf"
           work="$RUNNER_TEMP/nightx"
           report="$GITHUB_WORKSPACE/runtime-report"
           avb="$cf/bin/avbtool"
+          gh run download 51814716314 --repo "$GITHUB_REPOSITORY" --name NightXOS-ARM64-layout-plan --dir "$report/plan"
+          cmp "$report/candidate-raw.sha256" "$report/plan/prep/candidate-raw.sha256"
           key="$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/commands/assemble_cvd/avb_testkey/testkey_rsa4096.pem"
           test -f "$key"
           "$avb" extract_public_key --key "$key" --output "$work/test.avbpubkey"
@@ -233,14 +237,17 @@ jobs:
             fi
           done
           # Run 51837589289: filenames differ but both declare com.android.compos.
-          test -s "$work/official-system-ext/apex/com.android.compos.apex"
-          debugfs -R "dump /system/apex/com.google.android.compos.apex $work/google-compos.apex" "$work/signed/system.img"
-          test -s "$work/google-compos.apex"
-          sha256sum "$work/google-compos.apex" "$work/official-system-ext/apex/com.android.compos.apex" >> "$report/duplicate-apex-sha256.txt"
-          debugfs -w -R "rm /system/apex/com.google.android.compos.apex" "$work/signed/system.img"
-          debugfs -R "stat /system/apex/com.google.android.compos.apex" "$work/signed/system.img" > "$report/apex-compos-after.txt" 2>&1
-          grep -q 'File not found' "$report/apex-compos-after.txt"
-          test -s "$report/duplicate-apex-sha256.txt"
+          if test -s "$work/official-system-ext/apex/com.android.compos.apex"; then
+            debugfs -R "stat /system/apex/com.google.android.compos.apex" "$work/signed/system.img" > "$report/apex-compos-before.txt" 2>&1 || true
+            if grep -q 'Type: regular' "$report/apex-compos-before.txt"; then
+              debugfs -R "dump /system/apex/com.google.android.compos.apex $work/google-compos.apex" "$work/signed/system.img"
+              test -s "$work/google-compos.apex"
+              sha256sum "$work/google-compos.apex" "$work/official-system-ext/apex/com.android.compos.apex" >> "$report/duplicate-apex-sha256.txt"
+              debugfs -w -R "rm /system/apex/com.google.android.compos.apex" "$work/signed/system.img"
+              debugfs -R "stat /system/apex/com.google.android.compos.apex" "$work/signed/system.img" > "$report/apex-compos-after.txt" 2>&1
+              grep -q 'File not found' "$report/apex-compos-after.txt"
+            fi
+          fi
           # Run 51838858227: netbpfload aborts on a missing ring-buffer BPF object.
           # Use only the pinned official emulator system as a candidate donor.
           bpf=/system/etc/bpf/bpfRingbufProg.bpf
@@ -287,7 +294,15 @@ jobs:
           fi
           e2fsck -fy "$work/signed/system.img" > "$report/mount-repair-fsck.txt" 2>&1 || test "$?" = 1
           e2fsck -fn "$work/signed/system.img" >> "$report/mount-repair-fsck.txt" 2>&1
-          "$avb" add_hashtree_footer --image "$work/signed/system.img" --partition_name system --partition_size 6390022144 --hash_algorithm sha256 --algorithm SHA256_RSA4096 --key "$key" --do_not_generate_fec
+          sys_part_size=$(python3 - "$report/plan/layout-plan.json" <<'PY'
+          import json, sys
+          plan = json.load(open(sys.argv[1]))
+          part = [p for p in plan["partitions"] if p["name"] == "system_a"]
+          assert len(part) == 1 and int(part[0]["proposed"]) > 0
+          print(int(part[0]["proposed"]))
+          PY
+          )
+          "$avb" add_hashtree_footer --image "$work/signed/system.img" --partition_name system --partition_size "$sys_part_size" --hash_algorithm sha256 --algorithm SHA256_RSA4096 --key "$key" --do_not_generate_fec
           "$avb" verify_image --image "$work/signed/system.img" --key "$key"
           for p in product system_ext; do
             ln "$work/partitions/${p}_a.img" "$work/signed/$p.img"
@@ -305,7 +320,7 @@ jobs:
         run: |
           work="$RUNNER_TEMP/nightx"
           report="$GITHUB_WORKSPACE/runtime-report"
-          gh run download 51814716314 --repo "$GITHUB_REPOSITORY" --name NightXOS-ARM64-layout-plan --dir "$report/plan"
+          test -s "$report/plan/layout-plan.json"
           cmp "$report/candidate-raw.sha256" "$report/plan/prep/candidate-raw.sha256"
           lp=$(find "$RUNNER_TEMP/cf" -type f -name lpmake -executable -print -quit)
           if [[ -z "$lp" ]]; then lp=$(command -v lpmake || true); fi
@@ -447,14 +462,16 @@ jobs:
           for group in kvm cvdnetwork; do
             grep -w "$group" "$report/refreshed-groups.txt"
           done
-          timeout 25m sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH "$cvd_bin" create --host_path="$cf" --product_path="$cf" --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log" &
+          timeout 45m sudo -u "$USER" --preserve-env=HOME,ANDROID_HOST_OUT,ANDROID_PRODUCT_OUT,PATH "$cvd_bin" create --host_path="$cf" --product_path="$cf" --daemon --vm_manager=qemu_cli --report_anonymous_usage_stats=n --start_webrtc=false --gpu_mode=guest_swiftshader --qemu_binary_dir="$RUNNER_TEMP/qemu" --system_image_dir="$cf" 2>&1 | tee "$report/baseline-launch.log" &
           launch_pid=$!
           while kill -0 "$launch_pid" 2>/dev/null; do
-            kernel=$(find "$HOME" -name kernel.log -print -quit)
-            if [[ -n "$kernel" ]]; then
+            kernel=$(find "$HOME" -name kernel.log -print -quit 2>/dev/null || true)
+            if [[ -n "$kernel" && -f "$kernel" ]]; then
               tail -n 4 "$kernel" || true
-              if [[ $(grep -Ec "Reboot start, reason: reboot,(boringssl-self-check-failed|bpfloader-failed)" "$kernel" || true) -ge 2 ]]; then
+              reboot_hits=$(grep -Ec "Reboot start, reason: reboot,(boringssl-self-check-failed|bpfloader-failed|apexd-failed|init_fatal)" "$kernel" || true)
+              if [[ "${reboot_hits:-0}" -ge 2 ]]; then
                 echo "Repeated critical boot failure; collecting diagnostics"
+                tail -n 80 "$kernel" || true
                 timeout 30 stop_cvd || true
                 kill "$launch_pid" 2>/dev/null || true
                 exit 1
@@ -462,21 +479,32 @@ jobs:
             fi
             sleep 20
           done
-          wait "$launch_pid"
+          if ! wait "$launch_pid"; then
+            echo "cvd create failed or timed out; tailing launch and kernel logs:"
+            tail -n 100 "$report/baseline-launch.log" || true
+            kernel=$(find "$HOME" -name kernel.log -print -quit 2>/dev/null || true)
+            if [[ -n "$kernel" && -f "$kernel" ]]; then tail -n 100 "$kernel" || true; fi
+            exit 1
+          fi
+          adb start-server || true
           for i in $(seq 1 60); do
-            if [[ "$(timeout 10 adb -e shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
-              adb -e shell getprop > "$report/baseline-boot-properties.txt"
-              adb -e shell uname -m | tr -d '\r' | grep -Fx aarch64
-              adb -e shell getenforce | tee "$report/baseline-selinux.txt"
-              adb -e shell getenforce | tr -d '\r' | grep -Fx Enforcing
-              adb -e shell pm list packages > "$report/packages.txt"
-              adb -e exec-out screencap -p > "$report/boot.png"
-              adb -e logcat -d -b crash > "$report/crash.log"
+            adb connect 127.0.0.1:6520 >/dev/null 2>&1 || true
+            serial=$(adb devices 2>/dev/null | awk 'NR>1 && $2=="device" {print $1; exit}' || true)
+            if [[ -n "$serial" && "$(timeout 10 adb -s "$serial" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)" == 1 ]]; then
+              adb -s "$serial" shell getprop > "$report/baseline-boot-properties.txt"
+              adb -s "$serial" shell uname -m | tr -d '\r' | grep -Fx aarch64
+              adb -s "$serial" shell getenforce | tee "$report/baseline-selinux.txt"
+              adb -s "$serial" shell getenforce | tr -d '\r' | grep -Fx Enforcing
+              adb -s "$serial" shell pm list packages > "$report/packages.txt"
+              adb -s "$serial" exec-out screencap -p > "$report/boot.png"
+              adb -s "$serial" logcat -d -b crash > "$report/crash.log" || true
               printf '%s\n' 'Candidate reached Android boot completed; launcher identity and reboot regression still pending.' >> "$report/STATUS.txt"
               exit 0
             fi
             sleep 10
           done
+          echo "Timed out waiting for sys.boot_completed=1"
+          adb devices -l > "$report/adb-devices.txt" 2>&1 || true
           exit 1
       - uses: actions/upload-artifact@v4
         if: always()

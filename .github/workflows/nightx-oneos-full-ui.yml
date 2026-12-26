@@ -10,6 +10,26 @@ on:
         description: Experimental independent package migration (emulator only)
         type: boolean
         default: false
+      oneos_ref:
+        description: Pinned upstream OneOS commit/tag (defaults to verified v0.5.79 commit)
+        type: string
+        required: false
+        default: '9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09'
+      candidate_run:
+        description: NightXOS candidate workflow run ID
+        type: string
+        required: false
+        default: '51663360453'
+      base_release_tag:
+        description: This repo's experimental release tag for app-full-release.apk
+        type: string
+        required: false
+        default: 'v0.6.0-experimental'
+      base_asset_name:
+        description: Release APK asset name in this repository
+        type: string
+        required: false
+        default: 'app-full-release.apk'
 permissions:
   contents: read
   packages: read
@@ -34,11 +54,37 @@ jobs:
           sdkmanager --list --channel=3 > sdk-packages.txt
           sdkmanager 'platforms;android-36.1'
           echo "Experimental compile SDK 36 compatibility build; target SDK unchanged."
-      - name: Fetch pinned OneOS
+      - name: Verify this repository release APK input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_TAG: ${{ inputs.base_release_tag || 'v0.6.0-experimental' }}
+          BASE_ASSET: ${{ inputs.base_asset_name || 'app-full-release.apk' }}
         run: |
+          set -euo pipefail
+          [[ "$BASE_TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
+          [[ "$BASE_ASSET" =~ ^[A-Za-z0-9._-]+\.apk$ ]]
+          mkdir -p repo-release-input
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$BASE_TAG" > "$RUNNER_TEMP/base-release.json"
+          digest=$(jq -r --arg name "$BASE_ASSET" '.assets[] | select(.name==$name) | .digest // ""' "$RUNNER_TEMP/base-release.json")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ "$GITHUB_REPOSITORY" == "GameXOS/NightXOS" && "$BASE_TAG" == "v0.6.0-experimental" && "$BASE_ASSET" == "app-full-release.apk" ]]; then
+            [[ "${digest#sha256:}" == "781269a52f7648e8fa580a0189afbb1fd541ba0322ac1431de5fd73b62f707e5" ]]
+          fi
+          gh release download "$BASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$BASE_ASSET" --output "repo-release-input/$BASE_ASSET"
+          printf '%s  %s\n' "${digest#sha256:}" "repo-release-input/$BASE_ASSET" | sha256sum -c -
+          printf 'repo=%s\ntag=%s\nasset=%s\nsha256=%s\n' "$GITHUB_REPOSITORY" "$BASE_TAG" "$BASE_ASSET" "${digest#sha256:}" > repo-release-input/release-metadata.txt
+      - name: Fetch pinned OneOS
+        env:
+          ONEOS_REF: ${{ inputs.oneos_ref || '9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09' }}
+        run: |
+          [[ "$ONEOS_REF" =~ ^[A-Za-z0-9._-]+$ ]]
           git clone https://github.com/fahadalijaved/OneOS.git oneos
-          git -C oneos checkout --detach 9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09
-          grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
+          git -C oneos checkout --detach "$ONEOS_REF"
+          if [[ "$ONEOS_REF" == "9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09" ]]; then
+            grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
+          else
+            grep -F 'versionName =' oneos/app-android/app/build.gradle.kts | head -n 5
+          fi
       - name: Adapt compile SDK for compatibility test
         run: |
           python3 - <<'PY'
@@ -176,14 +222,36 @@ jobs:
           PY
           git -C oneos diff --check
       - name: Integrate NightXOS candidate card and image verifier
+        env:
+          NIGHTX_REPO_RELEASES_URL: https://github.com/${{ github.repository }}/releases/tag/${{ inputs.base_release_tag || 'v0.6.0-experimental' }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run || '51663360453' }}
         run: |
           python3 - <<'PY'
           from pathlib import Path
+          import json, os, re
+          repo_releases = os.environ['NIGHTX_REPO_RELEASES_URL']
+          run_id = os.environ['CANDIDATE_RUN_ID']
+          assert re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/tag/[A-Za-z0-9._-]+', repo_releases)
+          assert re.fullmatch(r'[0-9]+', run_id)
           base=Path('oneos/app-android/app/src/full')
-          import json
           phones=json.loads(Path('oneos/docs/devices.json').read_text())['phones']
-          profiles=[dict(id=p['id'],model=p['model'],codename=p['codename'],chip=p['chip'],sets=[s['set'] for s in p['systems'] if s['image']=='pixel18-panther']) for p in phones if p['enabled'] and any(s['image']=='pixel18-panther' for s in p['systems'])]
-          assert len(profiles)==69 and len({p['id'] for p in profiles})==69
+          profiles=[]
+          for p in phones:
+              if not p.get('enabled'):
+                  continue
+              pixel_systems=[s for s in p.get('systems',[]) if 'pixel' in s.get('image','').lower() or 'pixel' in s.get('set','').lower()]
+              if not pixel_systems:
+                  continue
+              profiles.append(dict(
+                  id=p['id'],
+                  model=p['model'],
+                  codename=p['codename'],
+                  chip=p['chip'],
+                  experimental=True,
+                  sets=sorted({s['set'] for s in pixel_systems if s.get('set')}),
+                  images=sorted({s['image'] for s in pixel_systems if s.get('image')})
+              ))
+          assert len(profiles) >= 69 and len({p['id'] for p in profiles}) == len(profiles)
           assets=base/'assets'
           assets.mkdir(parents=True,exist_ok=True)
           (assets/'nightx_runtime_profiles.json').write_text(json.dumps(profiles))
@@ -191,7 +259,7 @@ jobs:
           s=p.read_text()
           marker='    <androidx.recyclerview.widget.RecyclerView'
           assert s.count(marker)==1
-          card='''    <TextView android:id="@+id/nightx_candidate_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="12dp" android:padding="20dp" android:background="@drawable/nightx_candidate_bg" android:textColor="#FFFFFF" android:textSize="18sp" android:text="NightXOS 2.0  •  Experimental&#10;Android 17 / ARM64 · Manage image" android:clickable="true" android:focusable="true" />
+          card='''    <TextView android:id="@+id/nightx_candidate_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="12dp" android:padding="20dp" android:background="@drawable/nightx_candidate_bg" android:textColor="#FFFFFF" android:textSize="18sp" android:text="NightXOS 2.0  •  Experimental&#10;PixelOS 17 / 18 · Verify image &amp; profiles" android:clickable="true" android:focusable="true" />
           '''
           p.write_text(s.replace(marker,card+marker))
           (base/'res/drawable/nightx_candidate_bg.xml').write_text('<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="24dp"/><gradient android:startColor="#34205D" android:endColor="#7952B3" android:angle="0"/></shape>')
@@ -199,7 +267,7 @@ jobs:
           s=p.read_text()
           marker='    private lateinit var pick: ActivityResultLauncher<Unit>'
           assert s.count(marker)==1
-          s=s.replace(marker,marker+'''
+          kotlin_block='''
               private val nightxPick = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
                   if (uri != null) {
                       val app = applicationContext
@@ -226,27 +294,55 @@ jobs:
                   }
               }
 
+              private fun nightxProfilesJson(): org.json.JSONArray =
+                  org.json.JSONArray(assets.open("nightx_runtime_profiles.json").bufferedReader().use { it.readText() })
+
               private fun nightxCompatibility(): String {
                   return runCatching {
-                      val rows = org.json.JSONArray(assets.open("nightx_runtime_profiles.json").bufferedReader().use { it.readText() })
+                      val rows = nightxProfilesJson()
                       val matches = (0 until rows.length()).map { rows.getJSONObject(it) }.filter {
                           android.os.Build.MODEL.startsWith(it.getString("model"), ignoreCase = true) &&
                           android.os.Build.DEVICE.equals(it.getString("codename"), ignoreCase = true) &&
                           android.os.Build.SOC_MODEL.equals(it.getString("chip"), ignoreCase = true)
                       }
-                      if (matches.size == 1) "Base profile: " + matches.single().getString("id") + " (runtime review required)"
-                      else "No unique matching Pixel 18 base profile"
+                      if (matches.size == 1) {
+                          val row = matches.single()
+                          "Experimental PixelOS profile: " + row.getString("id") + " (" + row.getJSONArray("sets").join(", ") + ")"
+                      } else if (matches.size > 1) {
+                          "Matching experimental profiles: " + matches.joinToString(", ") { it.getString("id") }
+                      } else {
+                          "Loaded " + rows.length() + " experimental PixelOS profiles (no exact SoC/model match on this device)"
+                      }
                   }.getOrElse { "Compatibility inventory unavailable" }
               }
 
-              fun manageNightXImage() {
-                  AlertDialog.Builder(this).setTitle("NightXOS 2.0")
-                      .setMessage("Experimental candidate. Verify the extracted img.gz locally. Switching is disabled until runtime validation." + 10.toChar() + nightxCompatibility())
-                      .setPositiveButton("Select image") { _, _ -> nightxPick.launch(arrayOf("*/*")) }
-                      .setNeutralButton("Candidate artifact") { _, _ -> SystemsNav.open(this, "https://github.com/GameXOS/NightXOS/actions/runs/51663360453/artifacts/17799323783") }
-                      .setNegativeButton("Close", null).show()
+              private fun showNightXProfiles() {
+                  runCatching {
+                      val rows = nightxProfilesJson()
+                      val items = (0 until rows.length()).map { i ->
+                          val r = rows.getJSONObject(i)
+                          r.getString("id") + " • " + r.getString("model") + " (" + r.getString("codename") + ", " + r.getString("chip") + ") [Experimental: " + r.getJSONArray("sets").join(", ") + "]"
+                      }.toTypedArray()
+                      AlertDialog.Builder(this)
+                          .setTitle("Experimental PixelOS Profiles (" + items.size + ")")
+                          .setItems(items, null)
+                          .setNegativeButton("Close", null)
+                          .show()
+                  }.onFailure {
+                      Toast.makeText(this, "Unable to load profiles", Toast.LENGTH_SHORT).show()
+                  }
               }
-          ''')
+
+              fun manageNightXImage() {
+                  AlertDialog.Builder(this).setTitle("NightXOS 2.0 • Experimental")
+                      .setMessage("Uses OneOS original download, digest verification, and switching flow below without modifying runtime gates." + 10.toChar() + nightxCompatibility())
+                      .setPositiveButton("Verify img.gz") { _, _ -> nightxPick.launch(arrayOf("*/*")) }
+                      .setNeutralButton("Experimental profiles") { _, _ -> showNightXProfiles() }
+                      .setNegativeButton("Repo releases") { _, _ -> SystemsNav.open(this, "__REPO_RELEASES__") }
+                      .show()
+              }
+          '''.replace('__REPO_RELEASES__', repo_releases)
+          s=s.replace(marker,marker+kotlin_block)
           marker='        super.onViewCreated(view, savedInstanceState)'
           assert s.count(marker)==1
           s=s.replace(marker,marker+'\n        view.findViewById<View>(R.id.nightx_candidate_card)?.setOnClickListener { (activity as? SystemsActivity)?.manageNightXImage() }')

@@ -1,0 +1,19 @@
+{
+  "name": "nightxos-cloud",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "node server.js",
+    "start": "node server.js",
+    "build": "node --check server.js && node --check cloud/web/app.js && node --check cloud/web/navigation.js",
+    "lint": "node --check server.js && node --check cloud/web/app.js && node --check cloud/web/navigation.js",
+    "test": "node --test cloud/tests/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22.0.0"
+  },
+  "dependencies": {
+    "express": "^5.3.0"
+  }
+}
