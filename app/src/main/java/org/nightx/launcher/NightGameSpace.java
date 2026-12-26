@@ -101,10 +101,31 @@ final class NightGameSpace {
             + "\nOpenGL ES (" + home.t("reported","bildirilen") + "): " + gl
             + "\nVulkan (" + home.t("reported","bildirilen") + "): " + vk
             + "\n" + home.t("Thermal status (not temperature)","Termal durum (sıcaklık değil)") + ": " + thermal;
+        SharedPreferences profilePrefs = home.getSharedPreferences("night_performance", 0);
+        NightPerformanceProfile selected = NightPerformanceProfile.fromStored(
+            profilePrefs.getString("profile", null));
+        details += "\n" + home.t("Saved profile (preference only)", "Kayıtlı profil (yalnızca tercih)")
+            + ": " + selected.name();
         new AlertDialog.Builder(home).setTitle("Night Performance Center")
             .setMessage(details)
+            .setNeutralButton(home.t("Profile","Profil"), (d,w)->chooseProfile(home, profilePrefs))
             .setPositiveButton(home.t("Refresh","Yenile"),(d,w)->showPerformance(home))
             .setNegativeButton(android.R.string.cancel,null).show();
+    }
+    private static void chooseProfile(Home home, SharedPreferences prefs) {
+        NightPerformanceProfile[] profiles = NightPerformanceProfile.values();
+        String[] labels = {"Eco", "Balanced", "Ultra", "Extreme"};
+        NightPerformanceProfile current = NightPerformanceProfile.fromStored(prefs.getString("profile", null));
+        int[] selection = {current.ordinal()};
+        new AlertDialog.Builder(home)
+            .setTitle(home.t("Display preference (not applied yet)", "Ekran tercihi (henüz uygulanmıyor)"))
+            .setSingleChoiceItems(labels, selection[0], (d,i)->selection[0]=i)
+            .setPositiveButton(home.t("Save","Kaydet"), (d,w)->{
+                prefs.edit().putString("profile", profiles[selection[0]].name()).apply();
+                showPerformance(home);
+            })
+            .setNegativeButton(android.R.string.cancel, (d,w)->showPerformance(home))
+            .show();
     }
     private static void manage(Home home,SharedPreferences prefs,ArrayList<String> all,Map<String,String> apps,Set<String> saved,Set<String> detected){
         String[] labels=new String[all.size()];
