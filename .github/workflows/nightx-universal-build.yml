@@ -1,0 +1,114 @@
+name: NightXOS Universal Build
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {name: NightHome, dir: ".", package: org.nightx.launcher}
+          - {name: NightManager, dir: manager, package: org.nightx.manager}
+          - {name: NightChat, dir: nightchat, package: org.gamexos.nightchat}
+          - {name: NightGram, dir: nightgram/android, package: org.nightx.nightgram}
+          - {name: NightLockscreen, dir: lockscreen, package: org.nightx.lockscreen}
+          - {name: NightBrowser, dir: browser/android, package: org.nightx.browser}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Check Android SDK
+        run: |
+          test -d "$ANDROID_HOME/platforms/android-35"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - uses: actions/download-artifact@v4
+        if: matrix.name == 'NightGram'
+        with:
+          name: NightGram-TDLib-build-verification
+          run-id: 51252187079
+          github-token: ${{ github.token }}
+          path: nightgram/android/app/tdlib
+      - name: Verify NightGram native dependencies
+        if: matrix.name == 'NightGram'
+        run: |
+          set -eu
+          base=nightgram/android/app/tdlib
+          test "$(cat "$base/UPSTREAM-COMMIT.txt" | tr -d '\r\n')" = "$(sed -n 's/^commit=//p' nightgram/tdlib.lock | tr -d '\r')"
+          for abi in arm64-v8a x86_64; do test -s "$base/libs/$abi/libtdjni.so"; done
+          test -s "$base/java/org/drinkless/tdlib/TdApi.java"
+          mkdir -p "$base/notices"
+          cp "$base/TDLIB-LICENSE.txt" "$base/notices/"
+      - name: Build and unit test
+        working-directory: ${{ matrix.dir }}
+        env:
+          TELEGRAM_API_ID: ${{ matrix.name == 'NightGram' && secrets.TELEGRAM_API_ID || '' }}
+          TELEGRAM_API_HASH: ${{ matrix.name == 'NightGram' && secrets.TELEGRAM_API_HASH || '' }}
+          APP: ${{ matrix.name }}
+        run: |
+          set -eu
+          if [ "$APP" = NightGram ]; then
+            [[ "$TELEGRAM_API_ID" =~ ^[1-9][0-9]*$ ]]
+            [[ "$TELEGRAM_API_HASH" =~ ^[0-9a-fA-F]{32}$ ]]
+          fi
+          gradle --no-daemon :app:testReleaseUnitTest :app:lintRelease :app:assembleRelease
+      - name: Sign and verify experimental APK
+        env:
+          KEYSTORE: ${{ secrets.NIGHTX_APK_KEYSTORE_BASE64 }}
+          STOREPASS: ${{ secrets.NIGHTX_APK_KEYSTORE_PASSWORD }}
+          KEYPASS: ${{ secrets.NIGHTX_APK_KEY_PASSWORD }}
+          APP: ${{ matrix.name }}
+          PROJECT: ${{ matrix.dir }}
+          PACKAGE: ${{ matrix.package }}
+        run: |
+          set -euo pipefail
+          umask 077
+          : "${KEYSTORE:?}" "${STOREPASS:?}" "${KEYPASS:?}"
+          key="$RUNNER_TEMP/nightapps.jks"
+          trap 'rm -f "$key" "$RUNNER_TEMP/aligned.apk"' EXIT
+          printf '%s' "$KEYSTORE" | base64 -d > "$key"
+          tools="$ANDROID_HOME/build-tools/35.0.0"
+          src="$PROJECT/app/build/outputs/apk/release/app-release-unsigned.apk"
+          test -s "$src"
+          mkdir -p dist
+          "$tools/zipalign" -P 16 -f 4 "$src" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" sign --ks "$key" --ks-key-alias nightxos --ks-pass env:STOREPASS --key-pass env:KEYPASS --out "dist/$APP.apk" "$RUNNER_TEMP/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "dist/$APP.apk" | tee "$RUNNER_TEMP/cert.txt"
+          grep -Fi 'a58c3a10c9a89cfdce8c8e321a27a621fce3abae11879f068aa2ef33bc371e3e' "$RUNNER_TEMP/cert.txt"
+          "$tools/aapt" dump badging "dist/$APP.apk" > "$RUNNER_TEMP/badging.txt"
+          grep -F "package: name='$PACKAGE'" "$RUNNER_TEMP/badging.txt"
+          if grep -q application-debuggable "$RUNNER_TEMP/badging.txt"; then exit 1; fi
+          (cd dist && sha256sum "$APP.apk" > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}-signed-preview
+          path: dist/
+          if-no-files-found: error
+  catalog:
+    if: always()
+    needs: build
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: '*-signed-preview'
+          path: catalog
+      - name: Collect successful APKs
+        run: |
+          mkdir -p out
+          find catalog -name '*.apk' -type f -exec cp {} out/ \;
+          test -n "$(find out -name '*.apk' -print -quit)"
+          (cd out && sha256sum *.apk > SHA256SUMS)
+          echo 'Experimental APK preview only. No system boot or physical device validation. Existing published catalog unchanged.' > out/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-universal-signed-preview
+          path: out/
