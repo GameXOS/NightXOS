@@ -82,5 +82,14 @@ jobs:
           e2fsck -fn "$work/test.img"
           gzip -n -c "$work/test.img" > "$work/NightXOS-2.0-experimental.img.gz"
           gzip -t "$work/NightXOS-2.0-experimental.img.gz"
-          sha256sum "$work/NightXOS-2.0-experimental.img.gz"
+          gz_bytes=$(stat -c%s "$work/NightXOS-2.0-experimental.img.gz")
+          gz_sha=$(sha256sum "$work/NightXOS-2.0-experimental.img.gz" | awk '{print $1}')
+          raw_bytes=$(stat -c%s "$work/test.img")
+          raw_sha=$(sha256sum "$work/test.img" | awk '{print $1}')
+          {
+            echo "pixelos17_gz_bytes=$gz_bytes"
+            echo "pixelos17_gz_sha256=$gz_sha"
+            echo "pixelos17_raw_bytes=$raw_bytes"
+            echo "pixelos17_raw_sha256=$raw_sha"
+          } | tee -a "$GITHUB_STEP_SUMMARY"
           echo 'Offline integration and readback passed. Image discarded; no distribution, boot or installation claim.' >> "$GITHUB_STEP_SUMMARY"

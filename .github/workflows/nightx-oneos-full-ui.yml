@@ -30,7 +30,53 @@ on:
         type: string
         required: false
         default: 'app-full-release.apk'
+      pixelos17_gz_bytes:
+        description: Optional custom PixelOS 17 guest .img.gz exact byte size (set all 4 pixelos17_* fields together)
+        type: string
+        required: false
+        default: ''
+      pixelos17_gz_sha256:
+        description: Optional custom PixelOS 17 guest .img.gz SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
+      pixelos17_raw_bytes:
+        description: Optional custom PixelOS 17 guest unpacked .img exact byte size
+        type: string
+        required: false
+        default: ''
+      pixelos17_raw_sha256:
+        description: Optional custom PixelOS 17 guest unpacked .img SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
+      pixel18_from_candidate_run:
+        description: Measure and pin candidate_run Night18 guest image onto the Pixel 18 card
+        type: boolean
+        required: false
+        default: true
+      pixel18_gz_bytes:
+        description: Optional manual Pixel 18 guest .img.gz exact byte size (overrides candidate download when all 4 set)
+        type: string
+        required: false
+        default: ''
+      pixel18_gz_sha256:
+        description: Optional manual Pixel 18 guest .img.gz SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
+      pixel18_raw_bytes:
+        description: Optional manual Pixel 18 guest unpacked .img exact byte size
+        type: string
+        required: false
+        default: ''
+      pixel18_raw_sha256:
+        description: Optional manual Pixel 18 guest unpacked .img SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
 permissions:
+  actions: read
   contents: read
   packages: read
 jobs:
@@ -85,6 +131,140 @@ jobs:
           else
             grep -F 'versionName =' oneos/app-android/app/build.gradle.kts | head -n 5
           fi
+      - name: Optional pin custom PixelOS 17 guest image on card
+        env:
+          GZ_BYTES: ${{ inputs.pixelos17_gz_bytes || '' }}
+          GZ_SHA: ${{ inputs.pixelos17_gz_sha256 || '' }}
+          RAW_BYTES: ${{ inputs.pixelos17_raw_bytes || '' }}
+          RAW_SHA: ${{ inputs.pixelos17_raw_sha256 || '' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          gz_b = os.environ['GZ_BYTES'].strip().replace('_', '')
+          gz_s = os.environ['GZ_SHA'].strip().lower()
+          raw_b = os.environ['RAW_BYTES'].strip().replace('_', '')
+          raw_s = os.environ['RAW_SHA'].strip().lower()
+          vals = (gz_b, gz_s, raw_b, raw_s)
+          if not any(vals):
+              print('No custom PixelOS 17 pin provided; keeping stock OneOS_PixelOS17_POCOF7.img.gz pin.')
+              raise SystemExit(0)
+          if not all(vals):
+              raise SystemExit('Provide all 4 inputs: pixelos17_gz_bytes, pixelos17_gz_sha256, pixelos17_raw_bytes, pixelos17_raw_sha256')
+          if not re.fullmatch(r'[1-9][0-9]*', gz_b) or not re.fullmatch(r'[1-9][0-9]*', raw_b):
+              raise SystemExit('Byte sizes must be positive integers.')
+          if not re.fullmatch(r'[0-9a-f]{64}', gz_s) or not re.fullmatch(r'[0-9a-f]{64}', raw_s):
+              raise SystemExit('SHA-256 values must be 64 hex characters.')
+          p = Path('oneos/app-android/core/model/src/main/kotlin/com/fahadali/oneos/core/model/Images.kt')
+          s = p.read_text()
+          start = s.index('    val PIXELOS_ONYX = ImageRef(')
+          end = s.index('\n    )', start) + len('\n    )')
+          block = s[start:end]
+          repls = [
+              (r'gzBytes = [0-9_]+L,', f'gzBytes = {gz_b}L,'),
+              (r'gzSha256 = "[0-9a-f]{64}",', f'gzSha256 = "{gz_s}",'),
+              (r'rawBytes = [0-9_]+L,', f'rawBytes = {raw_b}L,'),
+              (r'rawSha256 = "[0-9a-f]{64}",', f'rawSha256 = "{raw_s}",'),
+          ]
+          for pat, rep in repls:
+              block, n = re.subn(pat, rep, block)
+              assert n == 1, f'Expected 1 match for {pat} in PIXELOS_ONYX, got {n}'
+          p.write_text(s[:start] + block + s[end:])
+          print(f'Pinned custom PixelOS 17 guest image: gz={gz_b} ({gz_s[:12]}...), raw={raw_b} ({raw_s[:12]}...)')
+          PY
+          git -C oneos diff --check
+      - name: Pin Night18 guest image on Pixel 18 card
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_RUN: ${{ inputs.pixel18_from_candidate_run }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run || '51663360453' }}
+          GZ_BYTES: ${{ inputs.pixel18_gz_bytes || '' }}
+          GZ_SHA: ${{ inputs.pixel18_gz_sha256 || '' }}
+          RAW_BYTES: ${{ inputs.pixel18_raw_bytes || '' }}
+          RAW_SHA: ${{ inputs.pixel18_raw_sha256 || '' }}
+        run: |
+          set -euo pipefail
+          gz_b="${GZ_BYTES//_/}"
+          gz_s="${GZ_SHA,,}"
+          raw_b="${RAW_BYTES//_/}"
+          raw_s="${RAW_SHA,,}"
+          if [[ -n "$gz_b$gz_s$raw_b$raw_s" ]]; then
+            if [[ -z "$gz_b" || -z "$gz_s" || -z "$raw_b" || -z "$raw_s" ]]; then
+              echo "Provide all 4 inputs: pixel18_gz_bytes, pixel18_gz_sha256, pixel18_raw_bytes, pixel18_raw_sha256" >&2
+              exit 1
+            fi
+          elif [[ "$FROM_RUN" == "true" ]]; then
+            [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+            cand=$(mktemp -d "$RUNNER_TEMP/night18-pin.XXXXXX")
+            trap 'rm -rf "$cand"' EXIT
+            gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name Night18-guest-candidate-not-boot-verified --dir "$cand"
+            (cd "$cand" && sha256sum -c SHA256SUMS)
+            gz_b=$(stat -c%s "$cand/nightxos-guest.img.gz")
+            gz_s=$(sha256sum "$cand/nightxos-guest.img.gz" | awk '{print $1}')
+            read -r raw_b raw_s < <(python3 - "$cand/nightxos-guest.img.gz" "$cand/package-review.txt" <<'PY'
+          import gzip, hashlib, re, sys
+          from pathlib import Path
+          h = hashlib.sha256()
+          n = 0
+          with gzip.open(sys.argv[1], 'rb') as f:
+              while True:
+                  chunk = f.read(1024 * 1024)
+                  if not chunk:
+                      break
+                  n += len(chunk)
+                  h.update(chunk)
+          raw_sha = h.hexdigest()
+          review = Path(sys.argv[2])
+          if review.exists():
+              m = re.search(r'^Uncompressed SHA256:\s*([0-9a-f]{64})$', review.read_text(), re.M)
+              if m and m.group(1) != raw_sha:
+                  raise SystemExit(f'Raw SHA-256 mismatch vs package-review.txt: {raw_sha} != {m.group(1)}')
+          print(n, raw_sha)
+          PY
+            )
+            rm -rf "$cand"
+          else
+            echo "No Pixel 18 custom pin requested; keeping stock OneOS_Pixel7_Android18_DP21.img.gz pin."
+            exit 0
+          fi
+          GZ_BYTES="$gz_b" GZ_SHA="$gz_s" RAW_BYTES="$raw_b" RAW_SHA="$raw_s" python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          gz_b = os.environ['GZ_BYTES'].strip()
+          gz_s = os.environ['GZ_SHA'].strip().lower()
+          raw_b = os.environ['RAW_BYTES'].strip()
+          raw_s = os.environ['RAW_SHA'].strip().lower()
+          if not re.fullmatch(r'[1-9][0-9]*', gz_b) or not re.fullmatch(r'[1-9][0-9]*', raw_b):
+              raise SystemExit('Byte sizes must be positive integers.')
+          if not re.fullmatch(r'[0-9a-f]{64}', gz_s) or not re.fullmatch(r'[0-9a-f]{64}', raw_s):
+              raise SystemExit('SHA-256 values must be 64 hex characters.')
+          p = Path('oneos/app-android/core/model/src/main/kotlin/com/fahadali/oneos/core/model/Images.kt')
+          s = p.read_text()
+          start = s.index('    val PIXEL18_PANTHER = ImageRef(')
+          end = s.index('\n    )', start) + len('\n    )')
+          block = s[start:end]
+          repls = [
+              (r'gzBytes = [0-9_]+L,', f'gzBytes = {gz_b}L,'),
+              (r'gzSha256 = "[0-9a-f]{64}",', f'gzSha256 = "{gz_s}",'),
+              (r'rawBytes = [0-9_]+L,', f'rawBytes = {raw_b}L,'),
+              (r'rawSha256 = "[0-9a-f]{64}",', f'rawSha256 = "{raw_s}",'),
+          ]
+          for pat, rep in repls:
+              block, n = re.subn(pat, rep, block)
+              assert n == 1, f'Expected 1 match for {pat} in PIXEL18_PANTHER, got {n}'
+          p.write_text(s[:start] + block + s[end:])
+          pin_text = (
+              f"pixel18_gz_bytes={gz_b}\n"
+              f"pixel18_gz_sha256={gz_s}\n"
+              f"pixel18_raw_bytes={raw_b}\n"
+              f"pixel18_raw_sha256={raw_s}\n"
+          )
+          Path('repo-release-input/pixel18-pin.txt').write_text(pin_text)
+          print(pin_text, end='')
+          PY
+          cat repo-release-input/pixel18-pin.txt >> "$GITHUB_STEP_SUMMARY"
+          git -C oneos diff --check
       - name: Adapt compile SDK for compatibility test
         run: |
           python3 - <<'PY'
