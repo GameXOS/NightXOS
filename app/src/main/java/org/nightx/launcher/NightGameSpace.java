@@ -56,25 +56,10 @@ final class NightGameSpace {
                 }
             } catch (RuntimeException ignored) { }
         }
-        android.content.pm.PackageManager pm = home.getPackageManager();
-        android.app.ActivityManager am = home.getSystemService(android.app.ActivityManager.class);
-        String gl = home.t("Unavailable","Kullanılamıyor");
-        if (am != null) {
-            try {
-                android.content.pm.ConfigurationInfo config = am.getDeviceConfigurationInfo();
-                if (config != null && config.reqGlEsVersion > 0) gl = config.getGlEsVersion();
-            } catch (RuntimeException ignored) { }
-        }
-        String vk = home.t("Not reported","Bildirilmedi");
-        try {
-            for (android.content.pm.FeatureInfo feature : pm.getSystemAvailableFeatures()) {
-                if (feature != null && "android.hardware.vulkan.version".equals(feature.name) && feature.version > 0) {
-                    int v = feature.version;
-                    vk = (v >>> 22) + "." + ((v >>> 12) & 1023) + "." + (v & 4095);
-                    break;
-                }
-            }
-        } catch (RuntimeException ignored) { }
+        String gl = NightGraphics.reportedOpenGl(home);
+        if (gl == null) gl = home.t("Unavailable","Kullanılamıyor");
+        String vk = NightGraphics.reportedVulkan(home);
+        if (vk == null) vk = home.t("Not reported","Bildirilmedi");
         String thermal = home.t("Unavailable","Kullanılamıyor");
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             try {
