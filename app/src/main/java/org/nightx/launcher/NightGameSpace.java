@@ -186,11 +186,10 @@ final class NightGameSpace {
             }
             long cpuNow = android.os.Process.getElapsedCpuTime();
             long wallNow = android.os.SystemClock.elapsedRealtime();
-            long cpuDelta = cpuNow - cpuSample[0];
-            long wallDelta = wallNow - cpuSample[1];
+            double cpuPercent = NightEngine.processCpuPercent(cpuSample[0], cpuSample[1], cpuNow, wallNow);
             String cpu = home.t("Unavailable", "Kullanılamıyor");
-            if (wallDelta >= 250 && cpuDelta >= 0) {
-                cpu = String.format(Locale.getDefault(), "%.1f%%", 100.0 * cpuDelta / wallDelta);
+            if (Double.isFinite(cpuPercent)) {
+                cpu = String.format(Locale.getDefault(), "%.1f%%", cpuPercent);
                 cpuSample[0] = cpuNow;
                 cpuSample[1] = wallNow;
             }
