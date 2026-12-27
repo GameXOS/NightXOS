@@ -68,7 +68,10 @@ internal class NightApi(private val vault: SessionVault? = null) {
   val refresh = result.getString("refresh_token")
   val lifetime = result.getLong("expires_in")
   require(access.isNotBlank() && refresh.isNotBlank() && lifetime in 1..604800)
-  check(userId == null || userId == id)
+  if (userId != null && userId != id) {
+   signOut()
+   error("Session account mismatch")
+  }
   vault?.save(JSONObject().put("user_id", id).put("refresh_token", refresh).toString())
   token = access
   refreshToken = refresh
