@@ -80,7 +80,7 @@ jobs:
           if-no-files-found: error
   publish:
     needs: build
-    if: ${{ always() && !cancelled() }}
+    if: ${{ needs.build.result == 'success' }}
     runs-on: ubuntu-24.04
     permissions:
       contents: write
@@ -95,7 +95,11 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
-          test -n "$(find catalog -name '*.apk' -print -quit)"
+          test -d catalog
+          for app in NightLauncher NightChat NightBrowser NightLockScreen NightManager NightUI NightControlCenter; do
+            test -s "catalog/$app.apk"
+          done
+          test "$(find catalog -type f -name '*.apk' | wc -l)" -eq 7
           tag=fdroid-app-catalog
           if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
             gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --prerelease --title "NightXOS signed app catalog" --notes "Experimental signed applications; device compatibility not verified."
