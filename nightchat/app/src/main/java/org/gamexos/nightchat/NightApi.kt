@@ -128,7 +128,13 @@ internal class NightApi(private val vault: SessionVault? = null) {
  fun accountEmail(): String {
   ensureSession()
   val account = JSONObject(request("/auth/v1/user"))
-  if (UUID.fromString(account.getString("id")).toString() != userId) {
+  val accountId = try {
+   UUID.fromString(account.getString("id")).toString()
+  } catch (_: Exception) {
+   signOut()
+   error("Invalid session account identity")
+  }
+  if (accountId != userId) {
    signOut()
    error("Session account mismatch")
   }
