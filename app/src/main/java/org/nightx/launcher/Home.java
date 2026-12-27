@@ -146,6 +146,7 @@ public class Home extends Activity {
   getPreferences(0).edit().putString("home_order",String.join("|",order)).apply();
  }
  boolean pagingGesture=false;
+ float pagingOriginX=0;
  boolean gridGestureEligible=false;
  public boolean dispatchTouchEvent(MotionEvent e){
   int action=e.getActionMasked();
@@ -153,17 +154,17 @@ public class Home extends Activity {
    startX=e.getX();startY=e.getY();pagingGesture=false;
    android.graphics.Rect bounds=new android.graphics.Rect();
    gridGestureEligible=!drawer&&grid!=null&&grid.getGlobalVisibleRect(bounds)&&bounds.contains((int)e.getRawX(),(int)e.getRawY());
-   if(grid!=null){grid.animate().cancel();grid.setTranslationX(0);grid.setAlpha(1);}
+   if(grid!=null&&gridGestureEligible){grid.animate().cancel();pagingOriginX=grid.getTranslationX();}else pagingOriginX=0;
   }
   float dx=e.getX()-startX,dy=e.getY()-startY;
   if(action==MotionEvent.ACTION_MOVE&&gridGestureEligible&&e.getPointerCount()==1){
    int slop=ViewConfiguration.get(this).getScaledTouchSlop();
-   if(!pagingGesture&&Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*1.5f){
+   if(!pagingGesture&&((Math.abs(dx)>slop&&Math.abs(dx)>Math.abs(dy)*1.5f)||Math.abs(pagingOriginX)>1f)){
     MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();pagingGesture=true;
    }
    if(pagingGesture){
     boolean edge=(dx>0&&page==-1)||(dx<0&&page>=pageCount());
-    grid.setTranslationX(edge?dx*.25f:dx);return true;
+    grid.setTranslationX(pagingOriginX+(edge?dx*.25f:dx));return true;
    }
   }
   if(pagingGesture&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){
@@ -175,6 +176,7 @@ public class Home extends Activity {
    }else grid.animate().translationX(0).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
    return true;
   }
+  if(gridGestureEligible&&Math.abs(pagingOriginX)>1f&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){gridGestureEligible=false;grid.animate().translationX(0).setDuration(180).start();}
   if(action==MotionEvent.ACTION_UP&&dy>dp(65)&&startY<dp(110)&&startX>root.getWidth()*.65f&&!drawer){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();NightPanel.show(this);return true;}
   if(action==MotionEvent.ACTION_UP&&startY-e.getY()>dp(110)&&!drawer){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();all();return true;}
   return super.dispatchTouchEvent(e);
