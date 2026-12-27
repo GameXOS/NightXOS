@@ -83,6 +83,7 @@ public class Home extends Activity {
  }
  void fill(String query){String normalizedQuery=query.toLowerCase(Locale.ROOT);grid.removeAllViews();int count=0;int index=0;if(!drawer&&page==0){LinearLayout folderTile=new LinearLayout(this);folderTile.setOrientation(1);folderTile.setGravity(Gravity.CENTER);LinearLayout preview=new LinearLayout(this);preview.setGravity(Gravity.CENTER);int shown=0;Set<String> members=folder();for(ResolveInfo a:apps){if(members.contains(component(a))&&shown++<3){ImageView mini=new ImageView(this);mini.setImageDrawable(appIcon(a));preview.addView(mini,new LinearLayout.LayoutParams(dp(19),dp(19)));}}if(shown==0)preview.addView(label("▦",20));folderTile.addView(preview);folderTile.addView(label(t("Night folder","Night klasörü"),12));folderTile.setBackground(glass(0x554f527e,20));GridLayout.LayoutParams fp=new GridLayout.LayoutParams();fp.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;fp.height=dp(86);grid.addView(folderTile,fp);folderTile.setOnClickListener(v->openFolder());folderTile.setOnDragListener((v,e)->{if(!(e.getLocalState() instanceof HomeDrag))return false;if(e.getAction()==DragEvent.ACTION_DROP){Set<String> membersNow=folder();membersNow.add(((HomeDrag)e.getLocalState()).key);getPreferences(0).edit().putStringSet("night_folder",membersNow).apply();v.post(()->fill(""));}return true;});count++;}for(ResolveInfo a:apps){String name=appLabel(a);if(!name.toLowerCase(Locale.ROOT).contains(normalizedQuery))continue;if(!drawer&&index++<Math.max(0,page*columns*4-1))continue;if(!drawer&&count>=columns*4)break;count++;LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);ImageView icon=new ImageView(this);icon.setImageDrawable(appIcon(a));styleIcon(icon);tile.addView(icon,new LinearLayout.LayoutParams(dp(58),dp(58)));TextView text=label(name,12);text.setMaxLines(1);tile.addView(text,new LinearLayout.LayoutParams(-1,dp(24)));GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;p.height=dp(94);grid.addView(tile,p);if(!drawer)tile.setOnDragListener((v,e)->{if(!(e.getLocalState() instanceof HomeDrag))return false;if(e.getAction()==DragEvent.ACTION_DROP){reorderHome(((HomeDrag)e.getLocalState()).key,component(a));v.post(()->fill(""));}return true;});tile.setOnClickListener(v->{stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);launch(a,icon);});tile.setOnTouchListener((v,event)->{
  int action=event.getActionMasked();
+ if(action==MotionEvent.ACTION_DOWN||action==MotionEvent.ACTION_MOVE){v.setTag(android.R.id.custom,new float[]{event.getX(),event.getY()});}
  if(!motionEnabled()){stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);return false;}
  if(action==MotionEvent.ACTION_DOWN){springScale(v,.94f);}
  else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){springScale(v,1f);}
@@ -92,7 +93,14 @@ public class Home extends Activity {
  stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);
  if(drawer){toggleFolder(a);return true;}
  gridGestureEligible=false;
- return v.startDragAndDrop(ClipData.newPlainText("night-home",component(a)),new View.DragShadowBuilder(v),new HomeDrag(component(a)),0);
+ Object touch=v.getTag(android.R.id.custom);
+ float[] point=touch instanceof float[]?(float[])touch:new float[]{v.getWidth()/2f,v.getHeight()/2f};
+ return v.startDragAndDrop(ClipData.newPlainText("night-home",component(a)),new View.DragShadowBuilder(v){
+  @Override public void onProvideShadowMetrics(android.graphics.Point size,android.graphics.Point hotspot){
+   super.onProvideShadowMetrics(size,hotspot);
+   hotspot.set(Math.max(0,Math.min(size.x,Math.round(point[0]))),Math.max(0,Math.min(size.y,Math.round(point[1]))));
+  }
+ },new HomeDrag(component(a)),0);
 });}}
  // Frame-clock driven, critically damped scale with continuous velocity on retarget.
  final Map<View,ScaleSpring> scaleSprings=new WeakHashMap<>();
