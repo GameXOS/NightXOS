@@ -81,19 +81,49 @@ public class Home extends Activity {
    }else startActivity(intent);
   }catch(ActivityNotFoundException|SecurityException e){Toast.makeText(this,t("App unavailable","Uygulama kullanılamıyor"),Toast.LENGTH_SHORT).show();}
  }
- void fill(String query){String normalizedQuery=query.toLowerCase(Locale.ROOT);grid.removeAllViews();int count=0;int index=0;if(!drawer&&page==0){LinearLayout folderTile=new LinearLayout(this);folderTile.setOrientation(1);folderTile.setGravity(Gravity.CENTER);LinearLayout preview=new LinearLayout(this);preview.setGravity(Gravity.CENTER);int shown=0;Set<String> members=folder();for(ResolveInfo a:apps){if(members.contains(component(a))&&shown++<3){ImageView mini=new ImageView(this);mini.setImageDrawable(appIcon(a));preview.addView(mini,new LinearLayout.LayoutParams(dp(19),dp(19)));}}if(shown==0)preview.addView(label("▦",20));folderTile.addView(preview);folderTile.addView(label(t("Night folder","Night klasörü"),12));folderTile.setBackground(glass(0x554f527e,20));GridLayout.LayoutParams fp=new GridLayout.LayoutParams();fp.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;fp.height=dp(86);grid.addView(folderTile,fp);folderTile.setOnClickListener(v->openFolder());folderTile.setOnDragListener((v,e)->{if(!(e.getLocalState() instanceof HomeDrag))return false;if(e.getAction()==DragEvent.ACTION_DROP){Set<String> membersNow=folder();membersNow.add(((HomeDrag)e.getLocalState()).key);getPreferences(0).edit().putStringSet("night_folder",membersNow).apply();v.post(()->fill(""));}return true;});count++;}for(ResolveInfo a:apps){String name=appLabel(a);if(!name.toLowerCase(Locale.ROOT).contains(normalizedQuery))continue;if(!drawer&&index++<Math.max(0,page*columns*4-1))continue;if(!drawer&&count>=columns*4)break;count++;LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);ImageView icon=new ImageView(this);icon.setImageDrawable(appIcon(a));styleIcon(icon);tile.addView(icon,new LinearLayout.LayoutParams(dp(58),dp(58)));TextView text=label(name,12);text.setMaxLines(1);tile.addView(text,new LinearLayout.LayoutParams(-1,dp(24)));GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;p.height=dp(94);grid.addView(tile,p);if(!drawer)tile.setOnDragListener((v,e)->{if(!(e.getLocalState() instanceof HomeDrag))return false;if(e.getAction()==DragEvent.ACTION_DROP){reorderHome(((HomeDrag)e.getLocalState()).key,component(a));v.post(()->fill(""));}return true;});tile.setOnClickListener(v->{v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);launch(a,icon);});tile.setOnTouchListener((v,event)->{
+ void fill(String query){String normalizedQuery=query.toLowerCase(Locale.ROOT);grid.removeAllViews();int count=0;int index=0;if(!drawer&&page==0){LinearLayout folderTile=new LinearLayout(this);folderTile.setOrientation(1);folderTile.setGravity(Gravity.CENTER);LinearLayout preview=new LinearLayout(this);preview.setGravity(Gravity.CENTER);int shown=0;Set<String> members=folder();for(ResolveInfo a:apps){if(members.contains(component(a))&&shown++<3){ImageView mini=new ImageView(this);mini.setImageDrawable(appIcon(a));preview.addView(mini,new LinearLayout.LayoutParams(dp(19),dp(19)));}}if(shown==0)preview.addView(label("▦",20));folderTile.addView(preview);folderTile.addView(label(t("Night folder","Night klasörü"),12));folderTile.setBackground(glass(0x554f527e,20));GridLayout.LayoutParams fp=new GridLayout.LayoutParams();fp.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;fp.height=dp(86);grid.addView(folderTile,fp);folderTile.setOnClickListener(v->openFolder());folderTile.setOnDragListener((v,e)->{if(!(e.getLocalState() instanceof HomeDrag))return false;if(e.getAction()==DragEvent.ACTION_DROP){Set<String> membersNow=folder();membersNow.add(((HomeDrag)e.getLocalState()).key);getPreferences(0).edit().putStringSet("night_folder",membersNow).apply();v.post(()->fill(""));}return true;});count++;}for(ResolveInfo a:apps){String name=appLabel(a);if(!name.toLowerCase(Locale.ROOT).contains(normalizedQuery))continue;if(!drawer&&index++<Math.max(0,page*columns*4-1))continue;if(!drawer&&count>=columns*4)break;count++;LinearLayout tile=new LinearLayout(this);tile.setOrientation(1);tile.setGravity(Gravity.CENTER);ImageView icon=new ImageView(this);icon.setImageDrawable(appIcon(a));styleIcon(icon);tile.addView(icon,new LinearLayout.LayoutParams(dp(58),dp(58)));TextView text=label(name,12);text.setMaxLines(1);tile.addView(text,new LinearLayout.LayoutParams(-1,dp(24)));GridLayout.LayoutParams p=new GridLayout.LayoutParams();p.width=(getResources().getDisplayMetrics().widthPixels-dp(32))/columns;p.height=dp(94);grid.addView(tile,p);if(!drawer)tile.setOnDragListener((v,e)->{if(!(e.getLocalState() instanceof HomeDrag))return false;if(e.getAction()==DragEvent.ACTION_DROP){reorderHome(((HomeDrag)e.getLocalState()).key,component(a));v.post(()->fill(""));}return true;});tile.setOnClickListener(v->{stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);launch(a,icon);});tile.setOnTouchListener((v,event)->{
  int action=event.getActionMasked();
- if(!motionEnabled()){v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);return false;}
- if(action==MotionEvent.ACTION_DOWN){v.animate().cancel();v.animate().scaleX(.94f).scaleY(.94f).setDuration(90).start();}
- else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){v.animate().cancel();v.animate().scaleX(1f).scaleY(1f).setDuration(180).setInterpolator(new android.view.animation.OvershootInterpolator(.8f)).start();}
+ if(!motionEnabled()){stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);return false;}
+ if(action==MotionEvent.ACTION_DOWN){springScale(v,.94f);}
+ else if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL){springScale(v,1f);}
  return false;
 });tile.setOnLongClickListener(v->{
  v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
- v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);
+ stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);
  if(drawer){toggleFolder(a);return true;}
  gridGestureEligible=false;
  return v.startDragAndDrop(ClipData.newPlainText("night-home",component(a)),new View.DragShadowBuilder(v),new HomeDrag(component(a)),0);
 });}}
+ // Frame-clock driven, critically damped scale with continuous velocity on retarget.
+ final Map<View,ScaleSpring> scaleSprings=new WeakHashMap<>();
+ void stopScale(View v){ScaleSpring spring=scaleSprings.remove(v);if(spring!=null)spring.stop();}
+ void springScale(View v,float target){
+  v.animate().cancel();
+  if(!motionEnabled()){stopScale(v);v.setScaleX(1f);v.setScaleY(1f);return;}
+  ScaleSpring spring=scaleSprings.get(v);
+  if(spring==null){spring=new ScaleSpring(v);scaleSprings.put(v,spring);}
+  spring.retarget(target);
+ }
+ final class ScaleSpring implements Choreographer.FrameCallback {
+  final java.lang.ref.WeakReference<View> view;
+  float position,velocity,target; long last; boolean running;
+  ScaleSpring(View v){view=new java.lang.ref.WeakReference<>(v);position=v.getScaleX();}
+  void retarget(float value){target=value;if(!running){running=true;last=0;Choreographer.getInstance().postFrameCallback(this);}}
+  void stop(){running=false;Choreographer.getInstance().removeFrameCallback(this);}
+  public void doFrame(long now){
+   View v=view.get();if(!running||v==null||!v.isAttachedToWindow()){stop();return;}
+   if(!motionEnabled()){v.setScaleX(1f);v.setScaleY(1f);stop();scaleSprings.remove(v);return;}
+   if(last!=0){
+    double dt=Math.min(.05,Math.max(0,(now-last)*1e-9));
+    double omega=24, displacement=position-target, b=velocity+omega*displacement, decay=Math.exp(-omega*dt);
+    position=(float)(target+(displacement+b*dt)*decay);
+    velocity=(float)((velocity-omega*b*dt)*decay);
+   }
+   last=now;
+   if(Math.abs(position-target)<.0005f&&Math.abs(velocity)<.005f){position=target;v.setScaleX(position);v.setScaleY(position);stop();scaleSprings.remove(v);return;}
+   v.setScaleX(position);v.setScaleY(position);Choreographer.getInstance().postFrameCallback(this);
+  }
+ }
  static final class HomeDrag {final String key;HomeDrag(String key){this.key=key;}}
  void applyHomeOrder(){
   List<String> order=Arrays.asList(getPreferences(0).getString("home_order","").split("\\|"));
