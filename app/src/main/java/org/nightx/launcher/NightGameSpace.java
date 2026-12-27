@@ -128,6 +128,8 @@ final class NightGameSpace {
         final long[] cadenceCount = {0};
         final long[] cadenceNanos = {0};
         final String baseDetails = details;
+        // CPU time belongs to this process only, not the entire device.
+        final long[] cpuSample = {android.os.Process.getElapsedCpuTime(), android.os.SystemClock.elapsedRealtime()};
         android.view.Window.OnFrameMetricsAvailableListener listener = (window, metrics, dropped) -> {
             // VSYNC timestamps measure cadence, unlike reciprocal render duration.
             long stamp = metrics.getMetric(android.view.FrameMetrics.VSYNC_TIMESTAMP);
@@ -182,7 +184,19 @@ final class NightGameSpace {
                 cadence = String.format(Locale.getDefault(), "%.1f fps (%d intervals)",
                     cadenceCount[0] * 1000000000.0 / cadenceNanos[0], cadenceCount[0]);
             }
+            long cpuNow = android.os.Process.getElapsedCpuTime();
+            long wallNow = android.os.SystemClock.elapsedRealtime();
+            long cpuDelta = cpuNow - cpuSample[0];
+            long wallDelta = wallNow - cpuSample[1];
+            String cpu = home.t("Unavailable", "Kullanılamıyor");
+            if (wallDelta >= 250 && cpuDelta >= 0) {
+                cpu = String.format(Locale.getDefault(), "%.1f%%", 100.0 * cpuDelta / wallDelta);
+                cpuSample[0] = cpuNow;
+                cpuSample[1] = wallNow;
+            }
             panel.setMessage(baseDetails + "\n" + home.t(
+                "Launcher process CPU (100% = one core; not system/game CPU)",
+                "Launcher işlem CPU (100% = bir çekirdek; sistem/oyun CPU değil)") + ": " + cpu + "\n" + home.t(
                 "Recent panel VSYNC cadence (not presented/game FPS)",
                 "Son panel VSYNC kare ritmi (gösterilen/oyun FPS değil)") + ": " + cadence + "\n" + home.t(
                 "Panel mean rendered frame duration (samples; not game FPS)",
