@@ -79,7 +79,12 @@ internal class NightApi(private val vault: SessionVault? = null) {
   checkNotNull(token)
   if (android.os.SystemClock.elapsedRealtime() >= expiresAt - 60000) {
    val refresh = checkNotNull(refreshToken)
-   acceptSession(JSONObject(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))))
+   try {
+    acceptSession(JSONObject(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))))
+   } catch (e: NightHttpException) {
+    if (e.invalidRefreshSession) signOut()
+    throw e
+   }
   }
  }
  @Synchronized
