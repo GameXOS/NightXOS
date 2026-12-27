@@ -1,6 +1,7 @@
 package org.nightx.launcher;
 
 import android.app.AlertDialog;
+import android.app.Activity;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import java.util.Locale;
@@ -8,9 +9,12 @@ import java.util.Locale;
 /** Shared performance panel; measurements and preferences are scoped to its own window. */
 final class NightPerformanceCenter {
     private NightPerformanceCenter() {}
-    static void open(Home home) {
+    private static String translate(String en, String tr) {
+        return "tr".equals(Locale.getDefault().getLanguage()) ? tr : en;
+    }
+    static void open(Activity home) {
         android.app.ActivityManager manager = home.getSystemService(android.app.ActivityManager.class);
-        String memory = home.t("Unavailable","Kullanılamıyor");
+        String memory = translate("Unavailable","Kullanılamıyor");
         if (manager != null) {
             try {
                 android.app.ActivityManager.MemoryInfo info = new android.app.ActivityManager.MemoryInfo();
@@ -19,15 +23,15 @@ final class NightPerformanceCenter {
                 if (used >= 0) {
                     memory = android.text.format.Formatter.formatFileSize(home, info.availMem)
                         + " / " + android.text.format.Formatter.formatFileSize(home, info.totalMem)
-                        + " (" + used + "% " + home.t("estimated used","tahmini kullanım") + ")";
+                        + " (" + used + "% " + translate("estimated used","tahmini kullanım") + ")";
                 }
             } catch (RuntimeException ignored) { }
         }
         String gl = NightGraphics.reportedOpenGl(home);
-        if (gl == null) gl = home.t("Unavailable","Kullanılamıyor");
+        if (gl == null) gl = translate("Unavailable","Kullanılamıyor");
         String vk = NightGraphics.reportedVulkan(home);
-        if (vk == null) vk = home.t("Not reported","Bildirilmedi");
-        String thermal = home.t("Unavailable","Kullanılamıyor");
+        if (vk == null) vk = translate("Not reported","Bildirilmedi");
+        String thermal = translate("Unavailable","Kullanılamıyor");
         if (android.os.Build.VERSION.SDK_INT >= 29) {
             try {
                 android.os.PowerManager power = home.getSystemService(android.os.PowerManager.class);
@@ -35,11 +39,11 @@ final class NightPerformanceCenter {
                     int status = power.getCurrentThermalStatus();
                     String[] levels = {"None","Light","Moderate","Severe","Critical","Emergency","Shutdown"};
                     String[] trLevels = {"Yok","Hafif","Orta","Ciddi","Kritik","Acil","Kapanma"};
-                    if (status >= 0 && status < levels.length) thermal = home.t(levels[status],trLevels[status]);
+                    if (status >= 0 && status < levels.length) thermal = translate(levels[status],trLevels[status]);
                 }
             } catch (RuntimeException ignored) { }
         }
-        String refresh = home.t("Unavailable","Kullanılamıyor");
+        String refresh = translate("Unavailable","Kullanılamıyor");
         try {
             android.view.Display display = home.getWindowManager().getDefaultDisplay();
             java.util.TreeSet<Float> rates = new java.util.TreeSet<>();
@@ -49,7 +53,7 @@ final class NightPerformanceCenter {
             }
             if (!rates.isEmpty()) refresh = rates.toString() + " Hz";
         } catch (RuntimeException ignored) { }
-        String batteryTemperature = home.t("Unavailable","Kullanılamıyor");
+        String batteryTemperature = translate("Unavailable","Kullanılamıyor");
         try {
             Intent battery = home.registerReceiver(null, new android.content.IntentFilter(Intent.ACTION_BATTERY_CHANGED));
             if (battery != null && battery.hasExtra(android.os.BatteryManager.EXTRA_TEMPERATURE)) {
@@ -61,24 +65,24 @@ final class NightPerformanceCenter {
         } catch (RuntimeException ignored) { }
         String details = android.os.Build.MANUFACTURER + " " + android.os.Build.MODEL
             + "\nAndroid API: " + android.os.Build.VERSION.SDK_INT
-            + "\n" + home.t("Available CPU processors","Erişilebilir işlemci sayısı") + ": " + Runtime.getRuntime().availableProcessors()
-            + "\n" + home.t("Available / total RAM","Kullanılabilir / toplam RAM") + ": " + memory
-            + "\n" + home.t("Supported display refresh rates (not FPS)","Desteklenen ekran yenileme hızları (FPS değil)") + ": " + refresh
-            + "\n" + home.t("Battery temperature (not CPU/GPU)","Batarya sıcaklığı (CPU/GPU değil)") + ": " + batteryTemperature
-            + "\nOpenGL ES (" + home.t("reported","bildirilen") + "): " + gl
-            + "\nVulkan (" + home.t("reported","bildirilen") + "): " + vk
-            + "\n" + home.t("Thermal status (not temperature)","Termal durum (sıcaklık değil)") + ": " + thermal;
+            + "\n" + translate("Available CPU processors","Erişilebilir işlemci sayısı") + ": " + Runtime.getRuntime().availableProcessors()
+            + "\n" + translate("Available / total RAM","Kullanılabilir / toplam RAM") + ": " + memory
+            + "\n" + translate("Supported display refresh rates (not FPS)","Desteklenen ekran yenileme hızları (FPS değil)") + ": " + refresh
+            + "\n" + translate("Battery temperature (not CPU/GPU)","Batarya sıcaklığı (CPU/GPU değil)") + ": " + batteryTemperature
+            + "\nOpenGL ES (" + translate("reported","bildirilen") + "): " + gl
+            + "\nVulkan (" + translate("reported","bildirilen") + "): " + vk
+            + "\n" + translate("Thermal status (not temperature)","Termal durum (sıcaklık değil)") + ": " + thermal;
         SharedPreferences profilePrefs = home.getSharedPreferences("night_performance", 0);
         NightPerformanceProfile selected = NightPerformanceProfile.fromStored(
             profilePrefs.getString("profile", null));
-        details += "\n" + home.t("Saved profile (panel preference)", "Kayıtlı profil (panel tercihi)")
+        details += "\n" + translate("Saved profile (panel preference)", "Kayıtlı profil (panel tercihi)")
             + ": " + selected.name();
-        details += "\n" + home.t("Display preference applies only to this panel; Android may override it.",
+        details += "\n" + translate("Display preference applies only to this panel; Android may override it.",
             "Ekran tercihi yalnızca bu panel için geçerlidir; Android değiştirebilir.");
         AlertDialog panel = new AlertDialog.Builder(home).setTitle("Night Performance Center")
             .setMessage(details)
-            .setNeutralButton(home.t("Profile","Profil"), (d,w)->chooseProfile(home, profilePrefs))
-            .setPositiveButton(home.t("Frame timing","Kare süresi"),null)
+            .setNeutralButton(translate("Profile","Profil"), (d,w)->chooseProfile(home, profilePrefs))
+            .setPositiveButton(translate("Frame timing","Kare süresi"),null)
             .setNegativeButton(android.R.string.cancel,null).create();
         android.os.Handler handler = new android.os.Handler(android.os.Looper.getMainLooper());
         Runnable update = new Runnable() {
@@ -140,12 +144,12 @@ final class NightPerformanceCenter {
             }
         });
         panel.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-            String timing = home.t("Unavailable", "Kullanılamıyor");
+            String timing = translate("Unavailable", "Kullanılamıyor");
             if (frameCount[0] > 0) {
                 timing = String.format(Locale.getDefault(), "%.2f ms (%d)", 
                     totalNanos[0] / (double) frameCount[0] / 1000000.0, frameCount[0]);
             }
-            String cadence = home.t("Unavailable", "Kullanılamıyor");
+            String cadence = translate("Unavailable", "Kullanılamıyor");
             if (cadenceCount[0] >= 5 && cadenceNanos[0] > 0
                     && System.nanoTime() - previousVsync[0] < 1000000000L) {
                 cadence = String.format(Locale.getDefault(), "%.1f fps (%d intervals)",
@@ -154,17 +158,17 @@ final class NightPerformanceCenter {
             long cpuNow = android.os.Process.getElapsedCpuTime();
             long wallNow = android.os.SystemClock.elapsedRealtime();
             double cpuPercent = NightEngine.processCpuPercent(cpuSample[0], cpuSample[1], cpuNow, wallNow);
-            String cpu = home.t("Unavailable", "Kullanılamıyor");
+            String cpu = translate("Unavailable", "Kullanılamıyor");
             if (Double.isFinite(cpuPercent)) {
                 cpu = String.format(Locale.getDefault(), "%.1f%%", cpuPercent);
                 cpuSample[0] = cpuNow;
                 cpuSample[1] = wallNow;
             }
-            panel.setMessage(baseDetails + "\n" + home.t(
+            panel.setMessage(baseDetails + "\n" + translate(
                 "Launcher process CPU (100% = one core; not system/game CPU)",
-                "Launcher işlem CPU (100% = bir çekirdek; sistem/oyun CPU değil)") + ": " + cpu + "\n" + home.t(
+                "Launcher işlem CPU (100% = bir çekirdek; sistem/oyun CPU değil)") + ": " + cpu + "\n" + translate(
                 "Recent panel VSYNC cadence (not presented/game FPS)",
-                "Son panel VSYNC kare ritmi (gösterilen/oyun FPS değil)") + ": " + cadence + "\n" + home.t(
+                "Son panel VSYNC kare ritmi (gösterilen/oyun FPS değil)") + ": " + cadence + "\n" + translate(
                 "Panel mean rendered frame duration (samples; not game FPS)",
                 "Panel ortalama kare süresi (örnek sayısı; oyun FPS değil)") + ": " + timing);
         });
@@ -172,7 +176,7 @@ final class NightPerformanceCenter {
     }
 
     // Only this dialog's window is affected; no global settings or game windows.
-    private static void applyPanelRate(Home home, AlertDialog panel, NightPerformanceProfile profile) {
+    private static void applyPanelRate(Activity home, AlertDialog panel, NightPerformanceProfile profile) {
         android.view.Window window = panel.getWindow();
         if (window == null) return;
         float preferred = 0f;
@@ -202,15 +206,15 @@ final class NightPerformanceCenter {
         } catch (RuntimeException ignored) { }
 
     }
-    private static void chooseProfile(Home home, SharedPreferences prefs) {
+    private static void chooseProfile(Activity home, SharedPreferences prefs) {
         NightPerformanceProfile[] profiles = NightPerformanceProfile.values();
         String[] labels = {"Eco", "Balanced", "Ultra", "Extreme"};
         NightPerformanceProfile current = NightPerformanceProfile.fromStored(prefs.getString("profile", null));
         int[] selection = {current.ordinal()};
         new AlertDialog.Builder(home)
-            .setTitle(home.t("Display preference (panel only)", "Ekran tercihi (yalnızca panel)"))
+            .setTitle(translate("Display preference (panel only)", "Ekran tercihi (yalnızca panel)"))
             .setSingleChoiceItems(labels, selection[0], (d,i)->selection[0]=i)
-            .setPositiveButton(home.t("Save","Kaydet"), (d,w)->{
+            .setPositiveButton(translate("Save","Kaydet"), (d,w)->{
                 prefs.edit().putString("profile", profiles[selection[0]].name()).apply();
                 open(home);
             })
