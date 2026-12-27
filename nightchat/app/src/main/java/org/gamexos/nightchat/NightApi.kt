@@ -34,7 +34,13 @@ internal class NightApi(private val vault: SessionVault? = null) {
     c.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
    }
    val status = c.responseCode
-   check(status in 200..299) { "Server request failed ($status)" }
+   if (status !in 200..299) {
+    val code = if (path == "/auth/v1/token?grant_type=refresh_token" && status in 400..401) {
+     try { c.errorStream?.bufferedReader()?.use { JSONObject(it.readText()).optString("error_code") } }
+     catch (_: Exception) { null }
+    } else null
+    throw NightHttpException(status, code)
+   }
    return c.inputStream.bufferedReader().use { it.readText() }
   } finally { c.disconnect() }
  }
@@ -92,7 +98,10 @@ internal class NightApi(private val vault: SessionVault? = null) {
    acceptSession(JSONObject(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))))
    return true
   } catch (e: Exception) {
-   signOut()
+   // Fail closed in memory, but retain the encrypted refresh token on transient
+   // failures. Only a definitive server rejection invalidates the saved session.
+   token = null; refreshToken = null; expiresAt = 0L; userId = null
+   if (e is NightHttpException && e.invalidRefreshSession) vault?.clear()
    throw e
   }
  }
@@ -141,4 +150,11 @@ internal class NightApi(private val vault: SessionVault? = null) {
   ensureSession()
   request("/rest/v1/messages", JSONObject().put("contact_id",requireAcceptedContact(contact)).put("sender_id",checkNotNull(userId)).put("body",body))
  }
+}
+
+internal class NightHttpException(status: Int, code: String?) :
+ IllegalStateException("Server request failed ($status)") {
+ val invalidRefreshSession = status in 400..401 && code in setOf(
+  "refresh_token_not_found", "refresh_token_already_used", "session_not_found", "session_expired"
+ )
 }
