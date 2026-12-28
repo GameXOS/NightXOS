@@ -16,10 +16,10 @@ internal class SessionVault(context: Context) {
  private val file = AtomicFile(File(context.noBackupFilesDir, "nightid.session"))
  private val alias = "nightchat.session.v1"
  private fun store() = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
- private fun key(create: Boolean): SecretKey {
+ private fun key(create: Boolean): SecretKey? {
   val existing = store().getKey(alias, null) as? SecretKey
   if (existing != null) return existing
-  check(create)
+  if (!create) return null
   return KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore").apply {
    init(KeyGenParameterSpec.Builder(alias, KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT)
     .setKeySize(256).setBlockModes(KeyProperties.BLOCK_MODE_GCM)
@@ -29,7 +29,7 @@ internal class SessionVault(context: Context) {
  @Synchronized
  fun save(value: String) {
   val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-  cipher.init(Cipher.ENCRYPT_MODE, key(true))
+  cipher.init(Cipher.ENCRYPT_MODE, checkNotNull(key(true)))
   check(cipher.iv.size == 12)
   val bytes = byteArrayOf(1) + cipher.iv + cipher.doFinal(value.toByteArray(Charsets.UTF_8))
   val output = file.startWrite()
@@ -45,9 +45,17 @@ internal class SessionVault(context: Context) {
    return null
   }
   val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-  cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
+  val existing = key(false)
+  if (existing == null) {
+   file.delete()
+   return null
+  }
   return try {
+   cipher.init(Cipher.DECRYPT_MODE, existing, GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
    cipher.doFinal(bytes.copyOfRange(13, bytes.size)).toString(Charsets.UTF_8)
+  } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
+   clear()
+   null
   } catch (_: javax.crypto.AEADBadTagException) {
    file.delete()
    null
