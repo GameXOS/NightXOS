@@ -45,12 +45,12 @@ internal class SessionVault(context: Context) {
    return null
   }
   val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-  val existing = key(false)
-  if (existing == null) {
-   file.delete()
-   return null
-  }
   return try {
+   val existing = key(false)
+   if (existing == null) {
+    file.delete()
+    return null
+   }
    cipher.init(Cipher.DECRYPT_MODE, existing, GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
    cipher.doFinal(bytes.copyOfRange(13, bytes.size)).toString(Charsets.UTF_8)
   } catch (_: android.security.keystore.KeyPermanentlyInvalidatedException) {
