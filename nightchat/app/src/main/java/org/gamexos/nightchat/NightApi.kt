@@ -93,12 +93,21 @@ internal class NightApi(private val vault: SessionVault? = null) {
   expiresAt = android.os.SystemClock.elapsedRealtime() + lifetime * 1000
   userId = id
  }
+ private fun acceptRefreshResponse(response: String) {
+  val result = try {
+   JSONObject(response)
+  } catch (_: org.json.JSONException) {
+   signOut()
+   error("Invalid session response")
+  }
+  acceptSession(result)
+ }
  private fun ensureSession() {
   checkNotNull(token)
   if (android.os.SystemClock.elapsedRealtime() >= expiresAt - 60000) {
    val refresh = checkNotNull(refreshToken)
    try {
-    acceptSession(JSONObject(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))))
+    acceptRefreshResponse(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh)))
    } catch (e: NightHttpException) {
     if (e.invalidRefreshSession) signOut()
     throw e
@@ -118,7 +127,7 @@ internal class NightApi(private val vault: SessionVault? = null) {
    userId = UUID.fromString(data.getString("user_id")).toString()
    val refresh = data.getString("refresh_token")
    require(refresh.isNotBlank())
-   acceptSession(JSONObject(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh))))
+   acceptRefreshResponse(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh)))
    return true
   } catch (e: Exception) {
    // Fail closed in memory, but retain the encrypted refresh token on transient
