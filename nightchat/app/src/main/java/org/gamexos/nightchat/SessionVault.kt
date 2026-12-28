@@ -40,10 +40,18 @@ internal class SessionVault(context: Context) {
  fun read(): String? {
   if (!file.baseFile.exists()) return null
   val bytes = file.readFully()
-  require(bytes.size >= 29 && bytes[0] == 1.toByte())
+  if (bytes.size < 29 || bytes[0] != 1.toByte()) {
+   file.delete()
+   return null
+  }
   val cipher = Cipher.getInstance("AES/GCM/NoPadding")
   cipher.init(Cipher.DECRYPT_MODE, key(false), GCMParameterSpec(128, bytes.copyOfRange(1, 13)))
-  return cipher.doFinal(bytes.copyOfRange(13, bytes.size)).toString(Charsets.UTF_8)
+  return try {
+   cipher.doFinal(bytes.copyOfRange(13, bytes.size)).toString(Charsets.UTF_8)
+  } catch (_: javax.crypto.AEADBadTagException) {
+   file.delete()
+   null
+  }
  }
  @Synchronized
  fun clear() {
