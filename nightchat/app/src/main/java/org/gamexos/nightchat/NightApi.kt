@@ -123,15 +123,22 @@ internal class NightApi(private val vault: SessionVault? = null) {
  fun restoreSession(): Boolean {
   try {
    val saved = vault?.read() ?: return false
-   val data = JSONObject(saved)
-   userId = UUID.fromString(data.getString("user_id")).toString()
-   val refresh = data.getString("refresh_token")
-   require(refresh.isNotBlank())
+   val refresh = try {
+    val data = JSONObject(saved)
+    val id = UUID.fromString(data.get("user_id") as String).toString()
+    val credential = data.get("refresh_token") as String
+    require(credential.isNotBlank())
+    userId = id
+    credential
+   } catch (_: Exception) {
+    signOut()
+    error("Invalid saved session")
+   }
    acceptRefreshResponse(request("/auth/v1/token?grant_type=refresh_token", JSONObject().put("refresh_token", refresh)))
    return true
   } catch (e: Exception) {
    // Fail closed in memory, but retain the encrypted refresh token on transient
-   // failures. Only a definitive server rejection invalidates the saved session.
+   // failures. Malformed local data and definitive server rejection invalidate the saved session.
    token = null; refreshToken = null; expiresAt = 0L; userId = null
    if (e is NightHttpException && e.invalidRefreshSession) vault?.clear()
    throw e
