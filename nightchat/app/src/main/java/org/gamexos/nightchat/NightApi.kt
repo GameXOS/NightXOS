@@ -72,7 +72,11 @@ internal class NightApi(private val vault: SessionVault? = null) {
   val (access, refresh, lifetime) = try {
    val access = result.get("access_token") as String
    val refresh = result.get("refresh_token") as String
-   val lifetime = result.getLong("expires_in")
+   val lifetime = when (val raw = result.get("expires_in")) {
+    is Int -> raw.toLong()
+    is Long -> raw
+    else -> error("Invalid session lifetime type")
+   }
    require(access.isNotBlank() && refresh.isNotBlank() && lifetime in 1..604800)
    Triple(access, refresh, lifetime)
   } catch (_: Exception) {
