@@ -69,10 +69,16 @@ internal class NightApi(private val vault: SessionVault? = null) {
    signOut()
    error("Invalid session account identity")
   }
-  val access = result.getString("access_token")
-  val refresh = result.getString("refresh_token")
-  val lifetime = result.getLong("expires_in")
-  require(access.isNotBlank() && refresh.isNotBlank() && lifetime in 1..604800)
+  val (access, refresh, lifetime) = try {
+   val access = result.get("access_token") as String
+   val refresh = result.get("refresh_token") as String
+   val lifetime = result.getLong("expires_in")
+   require(access.isNotBlank() && refresh.isNotBlank() && lifetime in 1..604800)
+   Triple(access, refresh, lifetime)
+  } catch (_: Exception) {
+   signOut()
+   error("Invalid session credentials")
+  }
   if (userId != null && userId != id) {
    signOut()
    error("Session account mismatch")
