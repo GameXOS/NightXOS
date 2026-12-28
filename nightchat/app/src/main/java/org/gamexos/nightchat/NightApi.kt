@@ -63,7 +63,12 @@ internal class NightApi(private val vault: SessionVault? = null) {
   acceptSession(result)
  }
  private fun acceptSession(result: JSONObject) {
-  val id = UUID.fromString(result.getJSONObject("user").getString("id")).toString()
+  val id = try {
+   UUID.fromString(result.getJSONObject("user").getString("id")).toString()
+  } catch (_: Exception) {
+   signOut()
+   error("Invalid session account identity")
+  }
   val access = result.getString("access_token")
   val refresh = result.getString("refresh_token")
   val lifetime = result.getLong("expires_in")
