@@ -38,8 +38,12 @@ internal class SessionVault(context: Context) {
  }
  @Synchronized
  fun read(): String? {
-  if (!file.baseFile.exists()) return null
-  val bytes = file.readFully()
+  val bytes = try {
+   file.readFully()
+  } catch (e: java.io.FileNotFoundException) {
+   if (file.baseFile.exists() || File(file.baseFile.path + ".bak").exists()) throw e
+   return null
+  }
   if (bytes.size < 29 || bytes[0] != 1.toByte()) {
    file.delete()
    return null
