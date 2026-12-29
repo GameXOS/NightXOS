@@ -221,10 +221,6 @@ jobs:
           cp aurora/Aurora.apk a376/X610.md oneos/LICENSE oneos/NOTICE lineage-pin.txt output/
           git -C oneos diff > output/night.patch
           sha256sum output/*.apk
-      - uses: actions/upload-artifact@v4
-        with:
-          name: NIGHTXOS-A376-X610-0579
-          path: output/
       - name: Sign experimental app and prepare release
         env:
           KEYSTORE: ${{ secrets.NIGHTX_APK_KEYSTORE_BASE64 }}
@@ -273,8 +269,7 @@ jobs:
           adb install "$APK" | tee emulator-results/install.txt
           adb logcat -c
           adb shell input keyevent 82
-          COMPONENT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -1 | tr -d '\r')
-          test -n "$COMPONENT"
+          COMPONENT="$PKG/com.fahadali.oneos.ui.MainActivity"
           adb shell am start -W -n "$COMPONENT" | tee emulator-results/launch.txt
           sleep 25
           adb logcat -d -b crash | tee emulator-results/crash.txt
@@ -282,6 +277,10 @@ jobs:
           adb shell dumpsys activity activities > emulator-results/activities.txt
           grep -E 'mResumedActivity|topResumedActivity' emulator-results/activities.txt | grep -F "$PKG"
           if grep -F "Process: $PKG" emulator-results/crash.txt; then exit 1; fi
+          adb shell am start -W -n "$PKG/com.fahadali.oneos.ui.HardwareWizard"
+          sleep 5
+          adb shell dumpsys activity activities | grep -iE 'resumed.*HardwareWizard'
+          adb shell pidof "$PKG"
           SH
       - name: Test Full UI launch on Android emulator
         uses: reactivecircus/android-emulator-runner@v2
