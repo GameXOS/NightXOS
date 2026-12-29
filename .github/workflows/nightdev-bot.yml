@@ -1,0 +1,42 @@
+name: NightDEV AI Bot
+on:
+  workflow_dispatch:
+    inputs:
+      model:
+        description: OpenAI API model available to your project
+        required: true
+        type: string
+      minutes:
+        description: Test duration in minutes
+        required: true
+        default: '10'
+        type: choice
+        options:
+          - '5'
+          - '10'
+          - '30'
+permissions:
+  contents: read
+concurrency:
+  group: nightdev-bot
+  cancel-in-progress: false
+jobs:
+  bot:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Validate syntax
+        run: node --check nightdev-bot/bot.mjs
+      - name: Run bot test
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          OPENAI_MODEL: ${{ inputs.model }}
+          TEST_MINUTES: ${{ inputs.minutes }}
+        run: |
+          test -n "$TELEGRAM_BOT_TOKEN" && test -n "$OPENAI_API_KEY" && test -n "$OPENAI_MODEL"
+          timeout --preserve-status --signal=INT "${TEST_MINUTES}m" node nightdev-bot/bot.mjs || test "$?" -eq 130
