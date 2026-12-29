@@ -1,0 +1,34 @@
+name: NightXOS Android 18 Virtual Review
+on:
+  push:
+    paths:
+      - 'tools/night18_virtual_test.sh'
+      - '.github/workflows/night18-virtual-review.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n tools/night18_virtual_test.sh
+      - run: python3 tools/package_night_system.py --self-test
+  virtual-boot:
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: validate
+    runs-on: [self-hosted, linux, night18-cuttlefish]
+    timeout-minutes: 35
+    env:
+      NIGHT_CVD_DIR: ${{ vars.NIGHT_CVD_DIR }}
+      NIGHT_CVD_SERIAL: ${{ vars.NIGHT_CVD_SERIAL }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Boot dedicated virtual device
+        run: bash tools/night18_virtual_test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: Night18-virtual-crash-log
+          path: ${{ vars.NIGHT_CVD_DIR }}/night18-crash.log
+          if-no-files-found: warn

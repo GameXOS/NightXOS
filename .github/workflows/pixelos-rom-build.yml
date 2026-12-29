@@ -1,0 +1,87 @@
+name: PixelOS ROM Build
+on:
+  push:
+    paths:
+      - 'tools/pixelos_build.sh'
+      - 'tools/stage_night_rom.sh'
+      - 'system/**'
+      - 'app/**'
+      - '.github/workflows/pixelos-rom-build.yml'
+  workflow_dispatch:
+    inputs:
+      device:
+        description: Verified upstream device codename
+        required: true
+        type: string
+      product_makefile:
+        description: Verified device product makefile relative to source tree
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: pixelos-rom-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash -n tools/pixelos_build.sh && bash -n tools/stage_night_rom.sh
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle :app:assembleDebug
+      - name: Verify staging contract
+        run: |
+          export PIXEL_WORKSPACE=$(mktemp -d)
+          mkdir -p "$PIXEL_WORKSPACE/build"
+          touch "$PIXEL_WORKSPACE/build/envsetup.sh"
+          export NIGHT_APK="$PWD/app/build/outputs/apk/debug/app-debug.apk"
+          export NIGHT_APK_SHA256=$(sha256sum "$NIGHT_APK" | cut -d ' ' -f 1)
+          bash tools/stage_night_rom.sh
+          cmp "$NIGHT_APK" "$PIXEL_WORKSPACE/vendor/nightx/prebuilts/NightLauncher.apk"
+          test -s "$PIXEL_WORKSPACE/vendor/nightx/night_apps.mk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightLauncher-ROM-debug-input
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+  rom:
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'workflow_dispatch' || (vars.NIGHTX_AUTO_ROM == 'true' && vars.NIGHTX_PIXEL_DEVICE != '' && vars.NIGHTX_PRODUCT_MK != ''))
+    needs: validate
+    runs-on: [self-hosted, linux, x64, pixelos-build]
+    timeout-minutes: 1440
+    env:
+      PIXEL_DEVICE: ${{ inputs.device || vars.NIGHTX_PIXEL_DEVICE }}
+      NIGHT_PRODUCT_MK: ${{ inputs.product_makefile || vars.NIGHTX_PRODUCT_MK }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check dedicated build storage
+        run: |
+          test -n "$RUNNER_TEMP"
+          free -h
+          df -h "$RUNNER_TEMP"
+          test "$(df -Pk "$RUNNER_TEMP" | awk 'NR==2 {print $4}')" -ge 419430400
+      - uses: actions/download-artifact@v4
+        with:
+          name: NightLauncher-ROM-debug-input
+          path: rom-input
+      - name: Compile experimental NightXOS ROM
+        run: |
+          export PIXEL_WORKSPACE="$RUNNER_TEMP/pixelos-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          export NIGHT_APK="$PWD/rom-input/app-debug.apk"
+          export NIGHT_APK_SHA256=$(sha256sum "$NIGHT_APK" | cut -d ' ' -f 1)
+          export NIGHT_OUTPUT="$RUNNER_TEMP/nightx-output-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          bash tools/pixelos_build.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-experimental-partitions
+          path: ${{ runner.temp }}/nightx-output-${{ github.run_id }}-${{ github.run_attempt }}/
+          if-no-files-found: error

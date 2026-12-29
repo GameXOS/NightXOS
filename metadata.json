@@ -1,0 +1,6 @@
+{
+  "name": "NightXOS",
+  "description": "NightX Cloud web console for NightXOS — manage your account, files, photos, launcher backups, sync, devices, and security.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

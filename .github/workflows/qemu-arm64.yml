@@ -1,0 +1,47 @@
+name: QEMU ARM64 Smoke Test
+on:
+  push:
+    paths:
+      - '.github/workflows/qemu-arm64.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  cpu-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Install QEMU and ARM64 compiler
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y qemu-user qemu-system-arm gcc-aarch64-linux-gnu
+      - name: Verify ARM64 execution
+        run: |
+          set -euo pipefail
+          mkdir -p out/qemu
+          qemu-aarch64 --version | tee out/qemu/version.txt
+          qemu-system-aarch64 -machine help > out/qemu/machines.txt
+          cat > out/qemu/probe.c <<'EOF'
+          #include <stdio.h>
+          #include <stdint.h>
+          int main(void) {
+          #ifndef __aarch64__
+          #error Expected AArch64
+          #endif
+            volatile uint64_t x = 21;
+            if (x * 2 != 42) return 1;
+            puts("AArch64 execution OK");
+            return 0;
+          }
+          EOF
+          aarch64-linux-gnu-gcc -static -O2 -o out/qemu/probe out/qemu/probe.c
+          readelf -h out/qemu/probe | tee out/qemu/elf.txt
+          grep -q AArch64 out/qemu/elf.txt
+          qemu-aarch64 out/qemu/probe | tee out/qemu/result.txt
+          grep -Fx 'AArch64 execution OK' out/qemu/result.txt
+          echo 'ARM64 Linux user-mode execution only. Android 17 boot and APK compatibility NOT tested.' >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: qemu-arm64-evidence
+          path: out/qemu/

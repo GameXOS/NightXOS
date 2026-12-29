@@ -1,0 +1,7 @@
+{
+  "display_model": "NightDEVX Pro",
+  "scope": "About phone display only",
+  "preserve_hardware_identity": true,
+  "preserve_system_properties": true,
+  "implementation_status": "pending Settings source integration"
+}

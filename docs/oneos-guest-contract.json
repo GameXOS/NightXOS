@@ -1,0 +1,21 @@
+{
+  "name": "NightXOS",
+  "version": "2.0-experimental",
+  "architecture": "OneOS guest container using host kernel",
+  "upstream": "https://github.com/fahadalijaved/OneOS",
+  "base": "PixelOS 17",
+  "models": [
+    "SM-A376B/DS",
+    "SM-A155F",
+    "SM-A566B",
+    "SM-A566B/DS"
+  ],
+  "payload_manifest": "tools/assemble_guest_payload.py",
+  "candidate_filename": "NightXOS-2.0-experimental.img.gz",
+  "candidate_sha256": null,
+  "upstream_app_acceptance_verified": false,
+  "runtime_reuse_permission_verified": false,
+  "image_modification_permission_verified": false,
+  "installation_allowed": false,
+  "notes": "Original OneOS validates image identity; a modified image needs upstream-supported registration and a new verified digest. No runtime scripts copied. No physical device writes."
+}

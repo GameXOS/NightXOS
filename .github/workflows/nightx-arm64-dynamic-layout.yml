@@ -1,0 +1,136 @@
+name: NightXOS ARM64 Dynamic Partition Layout
+on:
+  workflow_dispatch:
+    inputs:
+      candidate_run:
+        description: NightXOS candidate source run
+        required: true
+        default: '51663360453'
+permissions:
+  contents: read
+  actions: read
+jobs:
+  plan-layout:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 45
+    env:
+      BUILD_ID: '17174557'
+      TARGET: aosp_cf_arm64_only_phone-userdebug
+    steps:
+      - name: Install archive tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libarchive-tools unzip android-sdk-libsparse-utils e2fsprogs erofs-utils
+          bsdtar --version
+      - uses: actions/cache/restore@v4
+        id: runtime-cache
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
+      - name: Download pinned official prebuilt runtime
+        shell: bash
+        run: |
+          mkdir -p runtime-report "$RUNNER_TEMP/cf"
+          git clone --depth 1 https://github.com/GameXOS/android-cuttlefish.git "$RUNNER_TEMP/cf-source"
+          git -C "$RUNNER_TEMP/cf-source" fetch --depth 1 origin 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          git -C "$RUNNER_TEMP/cf-source" checkout --detach 2eb3942aedf18540bd56af57d0a44d5d0884c401
+          key=$(grep 'constexpr absl::string_view kApiKey =' "$RUNNER_TEMP/cf-source/base/cvd/cuttlefish/host/libs/web/android_build_api_key.cc" | cut -d '"' -f 2)
+          test -n "$key"
+          echo "::add-mask::$key"
+          base="https://androidbuild-pa.googleapis.com/v4/builds/$BUILD_ID/$TARGET/attempts/latest/artifacts"
+          for name in cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"; do
+            if [[ -s "$RUNNER_TEMP/$name" ]]; then
+              echo "Using cached archive: $name"
+              continue
+            fi
+            url=$(curl -fsS --retry 2 --get --data-urlencode "key=$key" "$base/$name/url" | jq -er '.signedUrl')
+            [[ "$url" == https://* ]]
+            curl --fail --location --retry 2 --connect-timeout 20 --max-time 480 --proto '=https' --proto-redir '=https' "$url" -o "$RUNNER_TEMP/$name"
+            file "$RUNNER_TEMP/$name"
+          done
+          cd "$RUNNER_TEMP"
+          sha256sum cvd-host_package.tar.gz "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" > "$GITHUB_WORKSPACE/runtime-report/downloaded.sha256"
+          gzip -t cvd-host_package.tar.gz
+          unzip -tq "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip"
+          bsdtar -xf cvd-host_package.tar.gz -C cf
+          unzip -q "aosp_cf_arm64_only_phone-img-$BUILD_ID.zip" -d cf
+          test -x cf/bin/launch_cvd
+          test -f "$(readlink -f cf/bin/launch_cvd)"
+          file -L cf/bin/launch_cvd | tee "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          grep -Ei 'aarch64|ARM aarch64' "$GITHUB_WORKSPACE/runtime-report/architecture.txt"
+          find cf -maxdepth 1 -type f -name '*.img' -exec sha256sum {} + > "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          test -s "$GITHUB_WORKSPACE/runtime-report/images.sha256"
+          printf '%s\n' 'Official baseline download only. Computed hashes are not independently trusted pins. NightXOS boot not verified.' > "$GITHUB_WORKSPACE/runtime-report/STATUS.txt"
+      - uses: actions/cache/save@v4
+        if: steps.runtime-cache.outputs.cache-hit != 'true'
+        with:
+          path: |
+            ${{ runner.temp }}/cvd-host_package.tar.gz
+            ${{ runner.temp }}/aosp_cf_arm64_only_phone-img-17174557.zip
+          key: nightx-cf-arm64-17174557-archives-v1
+      - name: Read verified preparation and compatibility reports
+        env:
+          GH_TOKEN: ${{ github.token }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run }}
+        run: |
+          for entry in '51814113341 nightx-arm64-candidate-preparation.yml NightXOS-ARM64-candidate-preparation-report prep' '51811959202 nightx-arm64-runtime-builder.yml NightXOS-ARM64-runtime-fetch-report inspect'; do
+            read -r id workflow artifact dest <<< "$entry"
+            gh api "repos/$GITHUB_REPOSITORY/actions/runs/$id" | jq -e --arg p ".github/workflows/$workflow" '.conclusion=="success" and .head_branch=="main" and .path==$p'
+            gh run download "$id" --repo "$GITHUB_REPOSITORY" --name "$artifact" --dir "runtime-report/$dest"
+            jq -e --arg id "$CANDIDATE_RUN" '(.id|tostring)==$id' "runtime-report/$dest/candidate-run.json"
+          done
+          cmp runtime-report/prep/candidate-raw.sha256 runtime-report/inspect/candidate-raw.sha256
+          cmp runtime-report/downloaded.sha256 runtime-report/inspect/downloaded.sha256
+      - name: Calculate aligned logical partition layout from actual metadata
+        run: |
+          simg2img "$RUNNER_TEMP/cf/super.img" "$RUNNER_TEMP/super.raw"
+          python3 - "$RUNNER_TEMP/super.raw" runtime-report <<'PY'
+          import hashlib,struct,pathlib,json,sys
+          p,r=map(pathlib.Path,sys.argv[1:])
+          with p.open('rb') as f:
+              f.seek(4096); g=f.read(52)
+              assert struct.unpack_from('<I',g)[0]==0x616c4467
+              assert hashlib.sha256(g[:8]+bytes(32)+g[40:]).digest()==g[8:40]
+              maximum,slots,block=struct.unpack_from('<III',g,40)
+              f.seek(12288); m=f.read(maximum)
+          magic,major,minor,hs=struct.unpack_from('<IHHI',m)
+          assert magic==0x414c5030 and major==10
+          assert hashlib.sha256(m[:12]+bytes(32)+m[44:hs]).digest()==m[12:44]
+          ts=struct.unpack_from('<I',m,44)[0]; t=m[hs:hs+ts]
+          assert hashlib.sha256(t).digest()==m[48:80]
+          def entries(i):
+              off,n,stride=struct.unpack_from('<III',m,80+12*i)
+              assert off+n*stride<=len(t)
+              return [t[off+j*stride:off+(j+1)*stride] for j in range(n)]
+          def name(x): return x[:36].split(bytes(1),1)[0].decode('ascii')
+          ext=entries(1); groups=entries(2); devices=entries(3)
+          assert len(devices)==1
+          candidate=int((r/'prep/resized-size.txt').read_text())
+          alignment=1024*1024
+          align=lambda n:(n+alignment-1)//alignment*alignment
+          parts=[]
+          for x in entries(0):
+              attrs,first,count,group=struct.unpack_from('<IIII',x,36)
+              assert first+count<=len(ext) and group<len(groups)
+              size=sum(struct.unpack_from('<Q',e)[0]*512 for e in ext[first:first+count])
+              proposed=align(candidate+64*1024*1024) if name(x)=='system_a' else size
+              parts.append(dict(name=name(x),group=name(groups[group]),original=size,proposed=proposed,attributes=attrs))
+          assert sum(x['name']=='system_a' for x in parts)==1
+          totals={}
+          for x in parts: totals[x['group']]=totals.get(x['group'],0)+align(x['proposed'])
+          limits={name(x):struct.unpack_from('<Q',x,40)[0] for x in groups}
+          first_sector,dev_align,offset,device_size=struct.unpack_from('<QIIQ',devices[0])
+          required=align(first_sector*512)+sum(totals.values())
+          report=dict(partitions=parts,group_original_limits=limits,group_proposed_usage=totals,original_super_bytes=device_size,minimum_planned_super_bytes=required,proposed_super_bytes=align(max(device_size,required)),group_limit_changes_required=[k for k,v in totals.items() if limits[k] and v>limits[k]],avb_verified=False,boot_verified=False)
+          (r/'layout-plan.json').write_text(json.dumps(report,indent=2))
+          print(json.dumps(report,indent=2))
+          PY
+          find "$RUNNER_TEMP/cf" -type f \( -name lpmake -o -name avbtool -o -name checkvintf \) > runtime-report/available-tools.txt
+          printf '%s\n' 'Layout plan only; 64 MiB provisional system headroom, AVB footer sizing and semantic VINTF still require validation. No partition written.' >> runtime-report/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-ARM64-layout-plan
+          path: runtime-report/

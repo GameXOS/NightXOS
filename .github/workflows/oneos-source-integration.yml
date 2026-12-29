@@ -1,0 +1,125 @@
+name: OneOS Source Integration
+on:
+  push:
+    paths:
+      - '.github/workflows/oneos-source-integration.yml'
+      - 'tools/oneos/**'
+  workflow_dispatch:
+    inputs:
+      runner:
+        description: Runner with genuine Android API 37 SDK
+        type: choice
+        options:
+          - ubuntu-latest
+          - oneos-api37
+        default: ubuntu-latest
+permissions:
+  contents: read
+  packages: read
+jobs:
+  upstream-probe:
+    runs-on: ${{ inputs.runner == 'oneos-api37' && fromJSON('["self-hosted","linux","x64","oneos-api37"]') || fromJSON('["ubuntu-latest"]') }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: fahadalijaved/OneOS
+          ref: v0.5.79
+          path: upstream
+          persist-credentials: false
+      - name: Verify upstream revision and attribution
+        run: |
+          test "$(git -C upstream rev-parse --short=7 HEAD)" = 09593ac
+          test -s upstream/LICENSE
+          test -s upstream/NOTICE
+          test -s upstream/CREDITS.md
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install required SDK using runner tools
+        run: |
+          set -euo pipefail
+          trap 'echo "::error::SDK setup failed at line $LINENO: $BASH_COMMAND"' ERR
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          export ANDROID_HOME="$sdk" ANDROID_SDK_ROOT="$sdk"
+          echo "ANDROID_HOME=$sdk" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$sdk" >> "$GITHUB_ENV"
+          echo "SDK root: $sdk"
+          ls -la "$sdk/platforms" || true
+          platform=""
+          for candidate in "$sdk/platforms/android-37.0" "$sdk/platforms/android-37"; do
+            if test -s "$candidate/android.jar"; then platform="$candidate"; break; fi
+          done
+          if test -z "$platform"; then
+            manager=$(command -v sdkmanager || true)
+            if test -z "$manager"; then
+              manager=$(find "$sdk/cmdline-tools" -name sdkmanager | sort -V | tail -1)
+            fi
+            test -x "$manager" || { echo "::error::sdkmanager not found"; exit 1; }
+            "$manager" --version
+            "$manager" --sdk_root="$sdk" --channel=3 --list > "$RUNNER_TEMP/sdk-packages.txt"
+            grep -E 'platforms;android-37|cmdline-tools;' "$RUNNER_TEMP/sdk-packages.txt" || true
+            package=$(awk -F'|' '$1 ~ /^[[:space:]]*platforms;android-37(\.0)?[[:space:]]*$/ {gsub(/[[:space:]]/,"",$1); print $1; exit}' "$RUNNER_TEMP/sdk-packages.txt")
+            test -n "$package" || { echo "::error::Neither official API 37 platform is advertised"; exit 1; }
+            "$manager" --sdk_root="$sdk" --channel=3 --install "$package"
+            platform="$sdk/platforms/${package#platforms;}"
+          fi
+          echo "Selected platform: $platform"
+          test -s "$platform/android.jar"
+          cat "$platform/source.properties"
+          grep -Eq '^AndroidVersion\.ApiLevel[[:space:]]*=[[:space:]]*37(\.0)?[[:space:]]*$' "$platform/source.properties"
+          jar tf "$platform/android.jar" > "$RUNNER_TEMP/api37-classes.txt"
+          grep -Fx android/app/Activity.class "$RUNNER_TEMP/api37-classes.txt"
+      - name: Verify Android 18 package pins and apply NightXOS label
+        working-directory: upstream
+        run: |
+          python3 - <<'PY'
+          import pathlib,re
+          root=pathlib.Path("app-android")
+          pins=root/"packages/pixel18.sha256"
+          entries={}
+          for line in pins.read_text().splitlines():
+              if not line.strip() or line.lstrip().startswith("#"): continue
+              digest,name=line.split(maxsplit=1)
+              assert re.fullmatch("[a-f0-9]{64}",digest)
+              assert name not in entries
+              entries[name]=digest
+          for name in ("runtime_payload.img","framework_patched.jar","services_patched.jar","OneOSGuest.apk","OneOSPixelSystemUI.apk"):
+              assert name in entries,name
+          assert "overlays_pixel18_panther_r11" in (root/"app/build.gradle.kts").read_text()
+          label=root/"app/src/full/res/values/strings.xml"
+          old='<string name="app_name">OneOS</string>'
+          source=label.read_text()
+          assert source.count(old)==1
+          label.write_text(source.replace(old,'<string name="app_name">NightXOS</string>'))
+          print("Verified upstream pin declarations:",len(entries))
+          PY
+      - name: Build and stage upstream guest manager for debug
+        env:
+          GH_PACKAGES_USER: ${{ secrets.GH_PACKAGES_USER || github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
+        working-directory: upstream
+        run: |
+          set -euo pipefail
+          sh scripts/build-guest-manager.sh --debug
+          test -s switcher/assets/guest_manager.apk
+          cmp app-android/guest/build/outputs/apk/debug/guest-debug.apk switcher/assets/guest_manager.apk
+      - name: Build NightXOS full development APK
+        env:
+          GH_PACKAGES_USER: ${{ secrets.GH_PACKAGES_USER || github.actor }}
+          GH_PACKAGES_TOKEN: ${{ secrets.GH_PACKAGES_TOKEN || github.token }}
+        working-directory: upstream/app-android
+        run: bash gradlew :app:assembleFullDebug -Poneos.packSets=false --stacktrace
+      - name: Collect full APK and attribution
+        run: |
+          mkdir -p output
+          find upstream/app-android/app/build/outputs/apk/full/debug -name '*.apk' -type f -exec cp {} output/ \;
+          test "$(find output -name '*.apk' | wc -l)" -ge 1
+          cp upstream/LICENSE upstream/NOTICE upstream/CREDITS.md output/
+          cp upstream/app-android/packages/pixel18.sha256 output/
+          (cd output && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-OneOS-Full-Experimental
+          path: output/
+          if-no-files-found: error

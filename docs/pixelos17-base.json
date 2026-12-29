@@ -1,0 +1,22 @@
+{
+  "selected_base": "PixelOS 17",
+  "filename": "OneOS_PixelOS17_POCOF7.img.gz",
+  "expected_sha256": "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca",
+  "source": "https://github.com/fahadalijaved/OneOS/blob/main/docs/download-images.md",
+  "local_digest_verified": false,
+  "redistribution_permission_verified": false,
+  "runtime_permission_verified": false,
+  "primary_target": "SM-A376B/DS",
+  "compatibility": {
+    "A37": "user-reported boot, exact image digest unverified",
+    "other_devices": "community reports relayed by user, not independently verified",
+    "A56": "Community-reported boot for SM-A566B and SM-A566B/DS; not independently verified",
+    "SM-A155F": "Community-reported boot relayed by user; exact image digest and independent test unverified",
+    "SM-A566B": "Community-reported boot relayed by user; exact image digest and independent test unverified",
+    "SM-A566B/DS": "Community-reported boot relayed by user; exact image digest and independent test unverified"
+  },
+  "integration_status": "input integrity passed; image modification and redistribution rights pending",
+  "installation_allowed": false,
+  "ci_digest_verified": true,
+  "ci_integrity_run": 51031750599
+}

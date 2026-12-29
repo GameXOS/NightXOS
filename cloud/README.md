@@ -1,0 +1,2 @@
+# NightX Cloud Experimental
+Use a dedicated Supabase test project, apply the migration, enable email confirmation, and configure signup and recovery email templates to include the six-digit {{ .Token }}. Serve web/ over HTTPS. Enter only the project URL and publishable key. Never enter service-role or secret keys. Run node --test cloud/tests/account.test.mjs from repository root. Tests mock the auth provider; live email delivery and access policies require separate integration tests. No production deployment or enforced MFA yet.

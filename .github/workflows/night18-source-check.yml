@@ -1,0 +1,202 @@
+name: Night18 Source Integrity
+on:
+  push:
+    paths:
+      - '.github/workflows/night18-source-check.yml'
+      - 'tools/build_bootanimation.py'
+      - 'tools/stage_bootanimation.py'
+  workflow_dispatch:
+    inputs:
+      retain_image:
+        description: Retain candidate only with approved redistribution scope
+        type: boolean
+        default: false
+permissions:
+  contents: read
+jobs:
+  source-integrity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Check candidate distribution prerequisites
+        if: inputs.retain_image == true
+        env:
+          REDISTRIBUTION_APPROVED: ${{ vars.NIGHT18_REDISTRIBUTION_APPROVED }}
+        run: |
+          if [ "$REDISTRIBUTION_APPROVED" != true ]; then
+            echo "::error::Candidate upload requires documented redistribution approval and NIGHT18_REDISTRIBUTION_APPROVED=true."
+            exit 1
+          fi
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - name: Test Night Setup and OTA before image integration
+        run: gradle :app:testDebugUnitTest --tests 'org.nightx.launcher.NightSetup*Test' --tests 'org.nightx.launcher.NightOta*Test' :app:assembleDebug
+      - name: Verify packaged NightHome, Setup and OTA activities
+        run: |
+          set -euo pipefail
+          mkdir -p integration
+          analyzer=$(find "$ANDROID_HOME/cmdline-tools" -type f -name apkanalyzer | sort | tail -1)
+          test -n "$analyzer"
+          "$analyzer" manifest print app/build/outputs/apk/debug/app-debug.apk > integration/night-app-manifest.xml
+          python3 - <<'PY'
+          import xml.etree.ElementTree as ET
+          root = ET.parse("integration/night-app-manifest.xml").getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          names = {a.get(ns+"name", "").rsplit(".",1)[-1]: a for a in root.findall("./application/activity")}
+          for name in ("Home", "NightSetupActivity", "NightOtaActivity", "NightRecoveryActivity", "NightDesktop"):
+              assert name in names, f"Missing activity: {name}"
+          assert any(c.get(ns+"name") == "android.intent.category.HOME" for c in names["Home"].findall("./intent-filter/category"))
+          for name in ("NightSetupActivity", "NightOtaActivity", "NightRecoveryActivity"):
+              assert names[name].get(ns+"exported") == "false"
+          PY
+      - name: Generate original Night Boot payload
+        run: |
+          mkdir -p out
+          python3 tools/build_bootanimation.py out/bootanimation.zip
+          python3 tools/stage_bootanimation.py out/bootanimation.zip out/bootanimation-review.zip
+      - name: Verify upstream published image checksum
+        env:
+          REDISTRIBUTION_APPROVED: ${{ vars.NIGHT18_REDISTRIBUTION_APPROVED }}
+        run: |
+          set -euo pipefail
+          curl --fail --location --retry 3 --proto '=https' --proto-redir '=https' --max-time 2100 'https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel7_Android18_DP21.img.gz/download' -o source.img.gz
+          echo 'ee241b04ddaf599c4a4f0458279fd810d87d129377bc33a0019896ac2cdba95e  source.img.gz' | sha256sum -c -
+          gzip -t source.img.gz
+          # Inspect the verified input without mounting or modifying it.
+          df -h .
+          gzip -dc source.img.gz > source.img
+          file source.img | tee layout.txt
+          python3 - <<'PY' | tee -a layout.txt
+          import os, struct
+          with open("source.img", "rb") as f:
+              head = f.read(4096)
+          print("Bytes:", os.path.getsize("source.img"))
+          if head[:4] == bytes.fromhex("3aff26ed"):
+              print("Format: Android sparse image")
+          elif head[1080:1082] == bytes.fromhex("53ef"):
+              print("Format: raw ext filesystem")
+          elif head[1024:1028] == bytes.fromhex("e2e1f5e0"):
+              print("Format: EROFS")
+          elif head[512:520] == b"EFI PART":
+              print("Format: GPT disk")
+          else:
+              print("Format: unclassified; integration blocked pending review")
+          PY
+          if grep -q 'raw ext filesystem' layout.txt; then
+            for p in /build.prop /system/build.prop /system/system/build.prop; do
+              echo "Property path: $p" >> layout.txt
+              debugfs -R "cat $p" source.img 2>/dev/null | grep -E '^ro\.(build\.version\.(release|sdk)|product\.(system\.)?device)=' >> layout.txt || true
+            done
+          fi
+          cat layout.txt
+          # Build an independent app payload for the actual guest layout.
+          # Do not rewrite the upstream filesystem or its security metadata.
+          apk=app/build/outputs/apk/debug/app-debug.apk
+          test -s "$apk"
+          mkdir -p integration
+          if debugfs -R 'stat /system/app' source.img 2>/dev/null | grep -q 'Type: directory'; then
+            target=/system/app/NightLauncher/NightLauncher.apk
+          elif debugfs -R 'stat /app' source.img 2>/dev/null | grep -q 'Type: directory'; then
+            target=/app/NightLauncher/NightLauncher.apk
+          else
+            echo 'No recognized system app directory' >&2
+            exit 1
+          fi
+          cp "$apk" integration/NightLauncher.apk
+          sha256sum integration/NightLauncher.apk > integration/SHA256SUMS
+          printf '%s\n' "$target" > integration/guest-target.txt
+          cp layout.txt integration/
+          # Modify only an isolated experimental copy, never a device.
+          rm source.img.gz
+          e2fsck -fn source.img
+          cp --sparse=always source.img night-test.img
+          parent=${target%/*}
+          if debugfs -R "stat $parent" night-test.img 2>/dev/null | grep -q 'Type:'; then
+            echo 'Existing Night app directory; refusing overwrite' >&2
+            exit 1
+          fi
+          debugfs -w -R "mkdir $parent" night-test.img
+          debugfs -w -R "write $apk $target" night-test.img
+          debugfs -R "dump $target integration/readback.apk" night-test.img
+          cmp "$apk" integration/readback.apk
+          sha256sum integration/readback.apk > integration/embedded-apk.sha256
+          printf '%s\n' 'NightHome, NightSetup, Night OTA, Recovery UI and Desktop packaged in the same verified APK; runtime launch and OTA installation not verified.' > integration/night-module-status.txt
+          rm integration/readback.apk
+          # Review the actual guest media path and stage the original animation.
+          # Existing OEM animation and its security metadata are not overwritten.
+          media=""
+          for candidate in /system/media /media /product/media /system/product/media; do
+            info=$(debugfs -R "stat $candidate" night-test.img 2>/dev/null || true)
+            if grep -q 'Type: directory' <<< "$info"; then
+              media="$candidate"
+              break
+            fi
+          done
+          cp out/bootanimation.zip integration/
+          cp out/bootanimation-review.zip integration/
+          if [ -z "$media" ]; then
+            printf '%s\n' 'No verified media directory; animation staged only, not inserted.' > integration/bootanimation-status.txt
+            printf '%s\n' 'UNRESOLVED' > integration/bootanimation-target.txt
+            debugfs -R 'ls -l /' night-test.img > integration/root-layout.txt 2>&1
+            debugfs -R 'ls -l /system' night-test.img > integration/system-layout.txt 2>&1
+          else
+            boot="$media/bootanimation.zip"
+            printf '%s\n' "$boot" > integration/bootanimation-target.txt
+            info=$(debugfs -R "stat $boot" night-test.img 2>/dev/null || true)
+            if grep -q 'Type:' <<< "$info"; then
+              printf '%s\n' 'Existing animation preserved; replacement requires verified filesystem metadata and runtime review.' > integration/bootanimation-status.txt
+            else
+              debugfs -w -R "write out/bootanimation.zip $boot" night-test.img
+              debugfs -w -R "set_inode_field $boot mode 0100644" night-test.img
+              debugfs -w -R "set_inode_field $boot uid 0" night-test.img
+              debugfs -w -R "set_inode_field $boot gid 0" night-test.img
+              debugfs -R "dump $boot integration/boot-readback.zip" night-test.img
+              cmp out/bootanimation.zip integration/boot-readback.zip
+              rm integration/boot-readback.zip
+              printf '%s\n' 'Animation inserted and read back; SELinux labels and playback unverified.' > integration/bootanimation-status.txt
+            fi
+          fi
+          (cd integration && sha256sum NightLauncher.apk bootanimation.zip bootanimation-review.zip > SHA256SUMS)
+          e2fsck -fn night-test.img
+          sha256sum source.img night-test.img > integration/image-checksums.txt
+          printf '%s\n' 'APK written to experimental filesystem copy and read back; Android labels, runtime signature acceptance and boot remain unverified. Modified upstream image not distributed.' > integration/STATUS.txt
+          # Validate the actual modified image packaging without distributing it.
+          rm source.img
+          gzip -n -1 -c night-test.img > night-test.img.gz
+          gzip -t night-test.img.gz
+          expected=$(sha256sum night-test.img | cut -d ' ' -f 1)
+          actual=$(gzip -dc night-test.img.gz | sha256sum | cut -d ' ' -f 1)
+          test "$expected" = "$actual"
+          sha256sum night-test.img.gz > integration/experimental-package.sha256
+          echo "Image compression and round-trip verification passed."
+          printf 'Uncompressed SHA256: %s\nCompressed bytes: %s\nRound-trip: PASS\nBoot: NOT TESTED\nDistribution: BLOCKED\n' "$expected" "$(stat -c%s night-test.img.gz)" > integration/package-review.txt
+          rm night-test.img
+          if [ "${{ inputs.retain_image }}" = "true" ]; then
+            test "$REDISTRIBUTION_APPROVED" = "true"
+            mkdir -p candidate
+            mv night-test.img.gz candidate/nightxos-guest.img.gz
+            (cd candidate && sha256sum nightxos-guest.img.gz > SHA256SUMS)
+            cp integration/package-review.txt integration/bootanimation-status.txt candidate/
+          else
+            rm night-test.img.gz
+          fi
+          echo 'Integrity verified; redistribution and build approval remain separate.'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Night18-guest-app-payload
+          path: integration/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: inputs.retain_image == true
+        with:
+          name: Night18-guest-candidate-not-boot-verified
+          path: candidate/
+          retention-days: 3
+          compression-level: 0
+          if-no-files-found: error

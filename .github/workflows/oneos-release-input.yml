@@ -1,0 +1,62 @@
+name: OneOS Release Input
+on:
+  workflow_dispatch:
+    inputs:
+      source_repo:
+        description: GitHub repository hosting the release APK
+        type: string
+        required: false
+        default: 'GameXOS/NightXOS'
+      release_tag:
+        description: Release tag on source_repo
+        type: string
+        required: false
+        default: 'v0.6.0-experimental'
+      asset_name:
+        description: Exact APK asset name
+        type: string
+        required: false
+        default: 'app-full-release.apk'
+  push:
+    paths:
+      - '.github/workflows/oneos-release-input.yml'
+permissions:
+  contents: read
+jobs:
+  stage:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download pinned release APK from repository
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_REPO: ${{ inputs.source_repo || github.repository }}
+          RELEASE_TAG: ${{ inputs.release_tag || 'v0.6.0-experimental' }}
+          ASSET_NAME: ${{ inputs.asset_name || 'app-full-release.apk' }}
+        run: |
+          set -euo pipefail
+          [[ "$SOURCE_REPO" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
+          [[ "$RELEASE_TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
+          [[ "$ASSET_NAME" =~ ^[A-Za-z0-9._-]+\.apk$ ]]
+          mkdir -p input
+          gh api "repos/$SOURCE_REPO/releases/tags/$RELEASE_TAG" > "$RUNNER_TEMP/release.json"
+          jq -e --arg tag "$RELEASE_TAG" '.tag_name==$tag and .draft==false' "$RUNNER_TEMP/release.json"
+          jq -e --arg asset "$ASSET_NAME" '[.assets[] | select(.name==$asset)] | length==1' "$RUNNER_TEMP/release.json"
+          digest=$(jq -r --arg name "$ASSET_NAME" '.assets[] | select(.name==$name) | .digest // ""' "$RUNNER_TEMP/release.json")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ "$SOURCE_REPO" == "GameXOS/NightXOS" && "$RELEASE_TAG" == "v0.6.0-experimental" && "$ASSET_NAME" == "app-full-release.apk" ]]; then
+            [[ "${digest#sha256:}" == "781269a52f7648e8fa580a0189afbb1fd541ba0322ac1431de5fd73b62f707e5" ]]
+          fi
+          gh release download "$RELEASE_TAG" --repo "$SOURCE_REPO" --pattern "$ASSET_NAME" --output "input/$ASSET_NAME"
+          printf '%s  %s\n' "${digest#sha256:}" "input/$ASSET_NAME" | sha256sum -c -
+          unzip -tq "input/$ASSET_NAME"
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          signer=$(find "$sdk/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -x "$signer"
+          "$signer" verify --verbose --print-certs "input/$ASSET_NAME" > input/signature.txt
+          sha256sum "input/$ASSET_NAME" > input/SHA256SUMS
+          printf 'repo=%s\ntag=%s\nasset=%s\nsha256=%s\n' "$SOURCE_REPO" "$RELEASE_TAG" "$ASSET_NAME" "${digest#sha256:}" > input/release-metadata.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-${{ inputs.release_tag || 'v0.6.0-experimental' }}-app-full-release
+          path: input/
+          if-no-files-found: error

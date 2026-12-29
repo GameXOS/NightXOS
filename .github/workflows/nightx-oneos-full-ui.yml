@@ -1,0 +1,782 @@
+name: NightXOS OneOS 0.5.79 Full UI
+on:
+  workflow_dispatch:
+    inputs:
+      release_candidate:
+        description: Build non-debug signed release candidate (no public deployment)
+        type: boolean
+        default: false
+      independent_package:
+        description: Experimental independent package migration (emulator only)
+        type: boolean
+        default: false
+      oneos_ref:
+        description: Pinned upstream OneOS commit/tag (defaults to verified v0.5.79 commit)
+        type: string
+        required: false
+        default: '9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09'
+      candidate_run:
+        description: NightXOS candidate workflow run ID
+        type: string
+        required: false
+        default: '51663360453'
+      base_release_tag:
+        description: This repo's experimental release tag for app-full-release.apk
+        type: string
+        required: false
+        default: 'v0.6.0-experimental'
+      base_asset_name:
+        description: Release APK asset name in this repository
+        type: string
+        required: false
+        default: 'app-full-release.apk'
+      pixelos17_gz_bytes:
+        description: Optional custom PixelOS 17 guest .img.gz exact byte size (set all 4 pixelos17_* fields together)
+        type: string
+        required: false
+        default: ''
+      pixelos17_gz_sha256:
+        description: Optional custom PixelOS 17 guest .img.gz SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
+      pixelos17_raw_bytes:
+        description: Optional custom PixelOS 17 guest unpacked .img exact byte size
+        type: string
+        required: false
+        default: ''
+      pixelos17_raw_sha256:
+        description: Optional custom PixelOS 17 guest unpacked .img SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
+      pixel18_from_candidate_run:
+        description: Measure and pin candidate_run Night18 guest image onto the Pixel 18 card
+        type: boolean
+        required: false
+        default: true
+      pixel18_gz_bytes:
+        description: Optional manual Pixel 18 guest .img.gz exact byte size (overrides candidate download when all 4 set)
+        type: string
+        required: false
+        default: ''
+      pixel18_gz_sha256:
+        description: Optional manual Pixel 18 guest .img.gz SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
+      pixel18_raw_bytes:
+        description: Optional manual Pixel 18 guest unpacked .img exact byte size
+        type: string
+        required: false
+        default: ''
+      pixel18_raw_sha256:
+        description: Optional manual Pixel 18 guest unpacked .img SHA-256 (64 lowercase hex)
+        type: string
+        required: false
+        default: ''
+permissions:
+  actions: read
+  contents: read
+  packages: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_PACKAGES_USER: ${{ github.actor }}
+      GH_PACKAGES_TOKEN: ${{ secrets.ONEOS_PACKAGES_TOKEN || github.token }}
+    steps:
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools'
+      - name: Resolve required Android SDK
+        run: |
+          set -euo pipefail
+          sdkmanager --list --channel=3 > sdk-packages.txt
+          sdkmanager 'platforms;android-36.1'
+          echo "Experimental compile SDK 36 compatibility build; target SDK unchanged."
+      - name: Verify this repository release APK input
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_TAG: ${{ inputs.base_release_tag || 'v0.6.0-experimental' }}
+          BASE_ASSET: ${{ inputs.base_asset_name || 'app-full-release.apk' }}
+        run: |
+          set -euo pipefail
+          [[ "$BASE_TAG" =~ ^v[0-9][A-Za-z0-9._-]*$ ]]
+          [[ "$BASE_ASSET" =~ ^[A-Za-z0-9._-]+\.apk$ ]]
+          mkdir -p repo-release-input
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$BASE_TAG" > "$RUNNER_TEMP/base-release.json"
+          digest=$(jq -r --arg name "$BASE_ASSET" '.assets[] | select(.name==$name) | .digest // ""' "$RUNNER_TEMP/base-release.json")
+          [[ "$digest" =~ ^sha256:[a-f0-9]{64}$ ]]
+          if [[ "$GITHUB_REPOSITORY" == "GameXOS/NightXOS" && "$BASE_TAG" == "v0.6.0-experimental" && "$BASE_ASSET" == "app-full-release.apk" ]]; then
+            [[ "${digest#sha256:}" == "781269a52f7648e8fa580a0189afbb1fd541ba0322ac1431de5fd73b62f707e5" ]]
+          fi
+          gh release download "$BASE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "$BASE_ASSET" --output "repo-release-input/$BASE_ASSET"
+          printf '%s  %s\n' "${digest#sha256:}" "repo-release-input/$BASE_ASSET" | sha256sum -c -
+          printf 'repo=%s\ntag=%s\nasset=%s\nsha256=%s\n' "$GITHUB_REPOSITORY" "$BASE_TAG" "$BASE_ASSET" "${digest#sha256:}" > repo-release-input/release-metadata.txt
+      - name: Fetch pinned OneOS
+        env:
+          ONEOS_REF: ${{ inputs.oneos_ref || '9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09' }}
+        run: |
+          [[ "$ONEOS_REF" =~ ^[A-Za-z0-9._-]+$ ]]
+          git clone https://github.com/fahadalijaved/OneOS.git oneos
+          git -C oneos checkout --detach "$ONEOS_REF"
+          if [[ "$ONEOS_REF" == "9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09" ]]; then
+            grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
+          else
+            grep -F 'versionName =' oneos/app-android/app/build.gradle.kts | head -n 5
+          fi
+      - name: Optional pin custom PixelOS 17 guest image on card
+        env:
+          GZ_BYTES: ${{ inputs.pixelos17_gz_bytes || '' }}
+          GZ_SHA: ${{ inputs.pixelos17_gz_sha256 || '' }}
+          RAW_BYTES: ${{ inputs.pixelos17_raw_bytes || '' }}
+          RAW_SHA: ${{ inputs.pixelos17_raw_sha256 || '' }}
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          gz_b = os.environ['GZ_BYTES'].strip().replace('_', '')
+          gz_s = os.environ['GZ_SHA'].strip().lower()
+          raw_b = os.environ['RAW_BYTES'].strip().replace('_', '')
+          raw_s = os.environ['RAW_SHA'].strip().lower()
+          vals = (gz_b, gz_s, raw_b, raw_s)
+          if not any(vals):
+              print('No custom PixelOS 17 pin provided; keeping stock OneOS_PixelOS17_POCOF7.img.gz pin.')
+              raise SystemExit(0)
+          if not all(vals):
+              raise SystemExit('Provide all 4 inputs: pixelos17_gz_bytes, pixelos17_gz_sha256, pixelos17_raw_bytes, pixelos17_raw_sha256')
+          if not re.fullmatch(r'[1-9][0-9]*', gz_b) or not re.fullmatch(r'[1-9][0-9]*', raw_b):
+              raise SystemExit('Byte sizes must be positive integers.')
+          if not re.fullmatch(r'[0-9a-f]{64}', gz_s) or not re.fullmatch(r'[0-9a-f]{64}', raw_s):
+              raise SystemExit('SHA-256 values must be 64 hex characters.')
+          p = Path('oneos/app-android/core/model/src/main/kotlin/com/fahadali/oneos/core/model/Images.kt')
+          s = p.read_text()
+          start = s.index('    val PIXELOS_ONYX = ImageRef(')
+          end = s.index('\n    )', start) + len('\n    )')
+          block = s[start:end]
+          repls = [
+              (r'gzBytes = [0-9_]+L,', f'gzBytes = {gz_b}L,'),
+              (r'gzSha256 = "[0-9a-f]{64}",', f'gzSha256 = "{gz_s}",'),
+              (r'rawBytes = [0-9_]+L,', f'rawBytes = {raw_b}L,'),
+              (r'rawSha256 = "[0-9a-f]{64}",', f'rawSha256 = "{raw_s}",'),
+          ]
+          for pat, rep in repls:
+              block, n = re.subn(pat, rep, block)
+              assert n == 1, f'Expected 1 match for {pat} in PIXELOS_ONYX, got {n}'
+          p.write_text(s[:start] + block + s[end:])
+          print(f'Pinned custom PixelOS 17 guest image: gz={gz_b} ({gz_s[:12]}...), raw={raw_b} ({raw_s[:12]}...)')
+          PY
+          git -C oneos diff --check
+      - name: Pin Night18 guest image on Pixel 18 card
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FROM_RUN: ${{ inputs.pixel18_from_candidate_run }}
+          CANDIDATE_RUN: ${{ inputs.candidate_run || '51663360453' }}
+          GZ_BYTES: ${{ inputs.pixel18_gz_bytes || '' }}
+          GZ_SHA: ${{ inputs.pixel18_gz_sha256 || '' }}
+          RAW_BYTES: ${{ inputs.pixel18_raw_bytes || '' }}
+          RAW_SHA: ${{ inputs.pixel18_raw_sha256 || '' }}
+        run: |
+          set -euo pipefail
+          gz_b="${GZ_BYTES//_/}"
+          gz_s="${GZ_SHA,,}"
+          raw_b="${RAW_BYTES//_/}"
+          raw_s="${RAW_SHA,,}"
+          if [[ -n "$gz_b$gz_s$raw_b$raw_s" ]]; then
+            if [[ -z "$gz_b" || -z "$gz_s" || -z "$raw_b" || -z "$raw_s" ]]; then
+              echo "Provide all 4 inputs: pixel18_gz_bytes, pixel18_gz_sha256, pixel18_raw_bytes, pixel18_raw_sha256" >&2
+              exit 1
+            fi
+          elif [[ "$FROM_RUN" == "true" ]]; then
+            [[ "$CANDIDATE_RUN" =~ ^[0-9]+$ ]]
+            cand=$(mktemp -d "$RUNNER_TEMP/night18-pin.XXXXXX")
+            trap 'rm -rf "$cand"' EXIT
+            gh run download "$CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name Night18-guest-candidate-not-boot-verified --dir "$cand"
+            (cd "$cand" && sha256sum -c SHA256SUMS)
+            gz_b=$(stat -c%s "$cand/nightxos-guest.img.gz")
+            gz_s=$(sha256sum "$cand/nightxos-guest.img.gz" | awk '{print $1}')
+            read -r raw_b raw_s < <(python3 - "$cand/nightxos-guest.img.gz" "$cand/package-review.txt" <<'PY'
+          import gzip, hashlib, re, sys
+          from pathlib import Path
+          h = hashlib.sha256()
+          n = 0
+          with gzip.open(sys.argv[1], 'rb') as f:
+              while True:
+                  chunk = f.read(1024 * 1024)
+                  if not chunk:
+                      break
+                  n += len(chunk)
+                  h.update(chunk)
+          raw_sha = h.hexdigest()
+          review = Path(sys.argv[2])
+          if review.exists():
+              m = re.search(r'^Uncompressed SHA256:\s*([0-9a-f]{64})$', review.read_text(), re.M)
+              if m and m.group(1) != raw_sha:
+                  raise SystemExit(f'Raw SHA-256 mismatch vs package-review.txt: {raw_sha} != {m.group(1)}')
+          print(n, raw_sha)
+          PY
+            )
+            rm -rf "$cand"
+          else
+            echo "No Pixel 18 custom pin requested; keeping stock OneOS_Pixel7_Android18_DP21.img.gz pin."
+            exit 0
+          fi
+          GZ_BYTES="$gz_b" GZ_SHA="$gz_s" RAW_BYTES="$raw_b" RAW_SHA="$raw_s" python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+          gz_b = os.environ['GZ_BYTES'].strip()
+          gz_s = os.environ['GZ_SHA'].strip().lower()
+          raw_b = os.environ['RAW_BYTES'].strip()
+          raw_s = os.environ['RAW_SHA'].strip().lower()
+          if not re.fullmatch(r'[1-9][0-9]*', gz_b) or not re.fullmatch(r'[1-9][0-9]*', raw_b):
+              raise SystemExit('Byte sizes must be positive integers.')
+          if not re.fullmatch(r'[0-9a-f]{64}', gz_s) or not re.fullmatch(r'[0-9a-f]{64}', raw_s):
+              raise SystemExit('SHA-256 values must be 64 hex characters.')
+          p = Path('oneos/app-android/core/model/src/main/kotlin/com/fahadali/oneos/core/model/Images.kt')
+          s = p.read_text()
+          start = s.index('    val PIXEL18_PANTHER = ImageRef(')
+          end = s.index('\n    )', start) + len('\n    )')
+          block = s[start:end]
+          repls = [
+              (r'gzBytes = [0-9_]+L,', f'gzBytes = {gz_b}L,'),
+              (r'gzSha256 = "[0-9a-f]{64}",', f'gzSha256 = "{gz_s}",'),
+              (r'rawBytes = [0-9_]+L,', f'rawBytes = {raw_b}L,'),
+              (r'rawSha256 = "[0-9a-f]{64}",', f'rawSha256 = "{raw_s}",'),
+          ]
+          for pat, rep in repls:
+              block, n = re.subn(pat, rep, block)
+              assert n == 1, f'Expected 1 match for {pat} in PIXEL18_PANTHER, got {n}'
+          p.write_text(s[:start] + block + s[end:])
+          pin_text = (
+              f"pixel18_gz_bytes={gz_b}\n"
+              f"pixel18_gz_sha256={gz_s}\n"
+              f"pixel18_raw_bytes={raw_b}\n"
+              f"pixel18_raw_sha256={raw_s}\n"
+          )
+          Path('repo-release-input/pixel18-pin.txt').write_text(pin_text)
+          print(pin_text, end='')
+          PY
+          cat repo-release-input/pixel18-pin.txt >> "$GITHUB_STEP_SUMMARY"
+          git -C oneos diff --check
+      - name: Adapt compile SDK for compatibility test
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          root=Path('oneos/app-android')
+          for module in ('app','core/device','core/root','guest'):
+              p=root/module/'build.gradle.kts'
+              s=p.read_text()
+              old='compileSdk { version = release(37) }'
+              assert s.count(old)==1, str(p)
+              p.write_text(s.replace(old,'compileSdk { version = release(36) { minorApiLevel = 1 } }'))
+          PY
+      - name: Resolve published SESL8 compatibility dependencies
+        run: |
+          python3 - <<'PY'
+          import os, re, base64, urllib.request, xml.etree.ElementTree as ET, io, zipfile
+          from pathlib import Path
+          p=Path('oneos/app-android/gradle/libs.versions.toml')
+          s=p.read_text()
+          auth=base64.b64encode((os.environ['GH_PACKAGES_USER']+':'+os.environ['GH_PACKAGES_TOKEN']).encode()).decode()
+          pins=[]
+          def resolve(m):
+              module, old=m.groups()
+              group, artifact=module.split(':')
+              url='https://maven.pkg.github.com/tribalfs/*/'+group.replace('.','/')+'/'+artifact+'/maven-metadata.xml'
+              req=urllib.request.Request(url,headers={'Authorization':'Basic '+auth})
+              with urllib.request.urlopen(req,timeout=30) as response:
+                  versions=[v.text for v in ET.fromstring(response.read()).findall('./versioning/versions/version')]
+              candidates=[v for v in versions if v and '-sesl8' in v]
+              if not candidates:
+                  raise RuntimeError('No published SESL8 version for '+module)
+              def key(v):
+                  return tuple((1,int(x)) if x.isdigit() else (0,x) for x in re.split(r'(\d+)',v))
+              chosen=None
+              for version in sorted(candidates,key=key,reverse=True):
+                  aar=url.rsplit('/',1)[0]+'/'+version+'/'+artifact+'-'+version+'.aar'
+                  req=urllib.request.Request(aar,headers={'Authorization':'Basic '+auth})
+                  with urllib.request.urlopen(req,timeout=60) as response:
+                      data=response.read()
+                  with zipfile.ZipFile(io.BytesIO(data)) as z:
+                      metadata=z.read('META-INF/com/android/build/gradle/aar-metadata.properties').decode()
+                  props=dict(line.split('=',1) for line in metadata.splitlines() if '=' in line and not line.startswith('#'))
+                  sdk=int(props.get('minCompileSdk','0'))
+                  minor=int(props.get('minCompileSdkMinor','0'))
+                  if sdk<36 or (sdk==36 and minor<=1):
+                      chosen=version
+                      break
+              if chosen is None:
+                  raise RuntimeError('No SDK36-compatible SESL8 AAR for '+module)
+              pins.append(module+'='+chosen)
+              return 'module = "'+module+'", version = { strictly = "'+chosen+'"'
+          s,n=re.subn(r'module = "(sesl\.[^"]+)", version = \{ strictly = "([^"]+-sesl9[^"]*)"',resolve,s)
+          assert n==17, n
+          p.write_text(s)
+          Path('sesl8-resolved.txt').write_text('\n'.join(pins)+'\n')
+          print('\n'.join(pins))
+          PY
+          cat >> oneos/app-android/build.gradle.kts <<'EOF'
+
+          // Experimental SDK 36.1 compatibility: keep lifecycle modules aligned.
+          subprojects {
+              configurations.configureEach {
+                  resolutionStrategy.eachDependency {
+                      if (requested.group == "androidx.lifecycle" && requested.version == "2.11.0") {
+                          useVersion("2.10.0")
+                          because("SDK 36.1 compatibility experiment")
+                      }
+                  }
+              }
+          }
+          EOF
+      - name: Restore AndroidX Kotlin bundle runtime for SESL8
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          for module in ('app','guest'):
+              p=Path('oneos/app-android')/module/'build.gradle.kts'
+              s=p.read_text()
+              s=s.replace('    exclude(group = "androidx.core", module = "core-ktx")\n','')
+              s=s.replace('dependencies {','dependencies {\n    implementation("androidx.core:core-ktx:1.13.1") { exclude(group = "androidx.core", module = "core") }',1)
+              p.write_text(s)
+          PY
+          cat >> oneos/app-android/build.gradle.kts <<'EOF'
+
+          subprojects {
+              configurations.configureEach {
+                  resolutionStrategy.force("androidx.core:core-ktx:1.13.1")
+              }
+          }
+          EOF
+      - name: Apply NightXOS branding without changing runtime gates
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('oneos/app-android/app/src/full/res/values/strings.xml')
+          s=p.read_text()
+          old='<string name="app_name">OneOS</string>'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'<string name="app_name">NightXOS Experimental</string>'))
+          PY
+          python3 - <<'PY'
+          from pathlib import Path
+          base=Path('oneos/app-android/app/src')
+          p=base/'full/res/values/strings_home.xml'
+          s=p.read_text()
+          s=s.replace('<string name="home_overline">OneOS</string>','<string name="home_overline">NightXOS</string>')
+          p.write_text(s)
+          p=base/'main/AndroidManifest.xml'
+          s=p.read_text()
+          assert 'android:icon="@mipmap/ic_launcher"' in s
+          p.write_text(s.replace('android:icon="@mipmap/ic_launcher"','android:icon="@drawable/nightx_brand_icon"'))
+          d=base/'main/res/drawable'
+          d.mkdir(parents=True,exist_ok=True)
+          (d/'nightx_brand_icon.xml').write_text('<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108"><path android:fillColor="#21163D" android:pathData="M0,0H108V108H0Z"/><path android:fillColor="#BCA2FF" android:pathData="M25,79V29H35L73,65V29H83V79H73L35,43V79Z"/></vector>')
+          p=base/'full/kotlin/com/fahadali/oneos/ui/EditionHome.kt'
+          s=p.read_text()
+          old='        a.menuInflater.inflate(R.menu.home, menu)'
+          assert s.count(old)==1
+          s=s.replace(old,old+'''
+                  menu.add("NightXOS 2.0 • Experimental").setOnMenuItemClickListener {
+                      val card = android.widget.TextView(a)
+                      card.text = "NightXOS 2.0\\nSDK 37 • ARM64\\nCandidate image available\\nBoot compatibility not verified"
+                      card.textSize = 22f
+                      card.setTextColor(0xFFEDE5FF.toInt())
+                      card.setBackgroundColor(0xFF352457.toInt())
+                      card.setPadding(32, 48, 32, 48)
+                      android.app.AlertDialog.Builder(a)
+                          .setTitle("NightXOS candidate")
+                          .setView(card)
+                          .setPositiveButton("Close", null)
+                          .show()
+                      true
+                  }''')
+          p.write_text(s)
+          PY
+          git -C oneos diff --check
+      - name: Integrate NightXOS candidate card and image verifier
+        env:
+          NIGHTX_REPO_RELEASES_URL: https://github.com/${{ github.repository }}/releases/tag/${{ inputs.base_release_tag || 'v0.6.0-experimental' }}
+          CANDIDATE_RUN_ID: ${{ inputs.candidate_run || '51663360453' }}
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import json, os, re
+          repo_releases = os.environ['NIGHTX_REPO_RELEASES_URL']
+          run_id = os.environ['CANDIDATE_RUN_ID']
+          assert re.fullmatch(r'https://github\.com/[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+/releases/tag/[A-Za-z0-9._-]+', repo_releases)
+          assert re.fullmatch(r'[0-9]+', run_id)
+          base=Path('oneos/app-android/app/src/full')
+          phones=json.loads(Path('oneos/docs/devices.json').read_text())['phones']
+          profiles=[]
+          for p in phones:
+              if not p.get('enabled'):
+                  continue
+              pixel_systems=[s for s in p.get('systems',[]) if 'pixel' in s.get('image','').lower() or 'pixel' in s.get('set','').lower()]
+              if not pixel_systems:
+                  continue
+              profiles.append(dict(
+                  id=p['id'],
+                  model=p['model'],
+                  codename=p['codename'],
+                  chip=p['chip'],
+                  experimental=True,
+                  sets=sorted({s['set'] for s in pixel_systems if s.get('set')}),
+                  images=sorted({s['image'] for s in pixel_systems if s.get('image')})
+              ))
+          assert len(profiles) >= 69 and len({p['id'] for p in profiles}) == len(profiles)
+          assets=base/'assets'
+          assets.mkdir(parents=True,exist_ok=True)
+          (assets/'nightx_runtime_profiles.json').write_text(json.dumps(profiles))
+          p=base/'res/layout/systems_screen.xml'
+          s=p.read_text()
+          marker='    <androidx.recyclerview.widget.RecyclerView'
+          assert s.count(marker)==1
+          card='''    <TextView android:id="@+id/nightx_candidate_card" android:layout_width="match_parent" android:layout_height="wrap_content" android:layout_margin="12dp" android:padding="20dp" android:background="@drawable/nightx_candidate_bg" android:textColor="#FFFFFF" android:textSize="18sp" android:text="NightXOS 2.0  •  Experimental&#10;PixelOS 17 / 18 · Verify image &amp; profiles" android:clickable="true" android:focusable="true" />
+          '''
+          p.write_text(s.replace(marker,card+marker))
+          (base/'res/drawable/nightx_candidate_bg.xml').write_text('<shape xmlns:android="http://schemas.android.com/apk/res/android"><corners android:radius="24dp"/><gradient android:startColor="#34205D" android:endColor="#7952B3" android:angle="0"/></shape>')
+          p=base/'kotlin/com/fahadali/oneos/ui/SystemsActivity.kt'
+          s=p.read_text()
+          marker='    private lateinit var pick: ActivityResultLauncher<Unit>'
+          assert s.count(marker)==1
+          kotlin_block='''
+              private val nightxPick = registerForActivityResult(androidx.activity.result.contract.ActivityResultContracts.OpenDocument()) { uri ->
+                  if (uri != null) {
+                      val app = applicationContext
+                      Toast.makeText(this, "Verifying NightXOS image…", Toast.LENGTH_LONG).show()
+                      Thread {
+                          val result = runCatching {
+                              val rawStream = app.contentResolver.openInputStream(uri) ?: error("Cannot open image")
+                              val bis = java.io.BufferedInputStream(rawStream, 65536)
+                              bis.mark(2)
+                              val b1 = bis.read()
+                              val b2 = bis.read()
+                              bis.reset()
+                              val isGzip = (b1 == 0x1f && b2 == 0x8b)
+                              val fileMd = java.security.MessageDigest.getInstance("SHA-256")
+                              val fileDis = java.security.DigestInputStream(bis, fileMd)
+                              val rawMd = if (isGzip) java.security.MessageDigest.getInstance("SHA-256") else fileMd
+                              val buffer = ByteArray(65536)
+                              var total = 0L
+                              val stream: java.io.InputStream = if (isGzip) java.util.zip.GZIPInputStream(fileDis, 65536) else fileDis
+                              stream.use { input ->
+                                  while (true) {
+                                      val n = input.read(buffer)
+                                      if (n < 0) break
+                                      total += n
+                                      require(total <= 7L * 1024 * 1024 * 1024)
+                                      if (isGzip) rawMd.update(buffer, 0, n)
+                                  }
+                                  if (isGzip) {
+                                      while (fileDis.read(buffer) >= 0) { }
+                                  }
+                              }
+                              val fileHash = fileMd.digest().joinToString("") { "%02x".format(it.toInt() and 255) }
+                              val rawHash = if (isGzip) rawMd.digest().joinToString("") { "%02x".format(it.toInt() and 255) } else fileHash
+                              when {
+                                  rawHash == "5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b" ->
+                                      "NightXOS 18 candidate raw image SHA-256 matches (" + (if (isGzip) "img.gz" else "raw img") + "). Close this dialog and use OneOS's original switcher list below (boot not yet verified)."
+                                  fileHash == "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca" ->
+                                      "OneOS PixelOS 17 base img.gz SHA-256 matches. Close this dialog and use OneOS's original switcher list below to start switch mode."
+                                  else ->
+                                      "Image SHA-256 mismatch. Select your verified PixelOS 17 .img.gz or NightXOS 18 candidate image."
+                              }
+                          }.getOrElse { "Verification failed: " + it.javaClass.simpleName }
+                          runOnUiThread { if (!isFinishing && !isDestroyed) AlertDialog.Builder(this).setMessage(result).setPositiveButton("OK", null).show() }
+                      }.start()
+                  }
+              }
+
+              private fun nightxProfilesJson(): org.json.JSONArray =
+                  org.json.JSONArray(assets.open("nightx_runtime_profiles.json").bufferedReader().use { it.readText() })
+
+              private fun nightxCompatibility(): String {
+                  return runCatching {
+                      val rows = nightxProfilesJson()
+                      val matches = (0 until rows.length()).map { rows.getJSONObject(it) }.filter {
+                          android.os.Build.MODEL.startsWith(it.getString("model"), ignoreCase = true) &&
+                          android.os.Build.DEVICE.equals(it.getString("codename"), ignoreCase = true) &&
+                          android.os.Build.SOC_MODEL.equals(it.getString("chip"), ignoreCase = true)
+                      }
+                      if (matches.size == 1) {
+                          val row = matches.single()
+                          "Experimental PixelOS profile: " + row.getString("id") + " (" + row.getJSONArray("sets").join(", ") + ")"
+                      } else if (matches.size > 1) {
+                          "Matching experimental profiles: " + matches.joinToString(", ") { it.getString("id") }
+                      } else {
+                          "Loaded " + rows.length() + " experimental PixelOS profiles (no exact SoC/model match on this device)"
+                      }
+                  }.getOrElse { "Compatibility inventory unavailable" }
+              }
+
+              private fun showNightXProfiles() {
+                  runCatching {
+                      val rows = nightxProfilesJson()
+                      val items = (0 until rows.length()).map { i ->
+                          val r = rows.getJSONObject(i)
+                          r.getString("id") + " • " + r.getString("model") + " (" + r.getString("codename") + ", " + r.getString("chip") + ") [Experimental: " + r.getJSONArray("sets").join(", ") + "]"
+                      }.toTypedArray()
+                      AlertDialog.Builder(this)
+                          .setTitle("Experimental PixelOS Profiles (" + items.size + ")")
+                          .setItems(items, null)
+                          .setNegativeButton("Close", null)
+                          .show()
+                  }.onFailure {
+                      Toast.makeText(this, "Unable to load profiles", Toast.LENGTH_SHORT).show()
+                  }
+              }
+
+              fun manageNightXImage() {
+                  AlertDialog.Builder(this).setTitle("NightXOS 2.0 • Switch & Verify")
+                      .setMessage("Uses OneOS's original download, digest verification, overlay checks, and switching flow in the systems list directly below." + 10.toChar() + "Verify img.gz checks both PixelOS 17 base (.img.gz) and NightXOS 18 candidate (raw) digests." + 10.toChar() + nightxCompatibility())
+                      .setPositiveButton("Verify img.gz") { _, _ -> nightxPick.launch(arrayOf("*/*")) }
+                      .setNeutralButton("Experimental profiles") { _, _ -> showNightXProfiles() }
+                      .setNegativeButton("Repo releases") { _, _ -> SystemsNav.open(this, "__REPO_RELEASES__") }
+                      .show()
+              }
+          '''.replace('__REPO_RELEASES__', repo_releases)
+          s=s.replace(marker,marker+kotlin_block)
+          marker='        super.onViewCreated(view, savedInstanceState)'
+          assert s.count(marker)==1
+          s=s.replace(marker,marker+'\n        view.findViewById<View>(R.id.nightx_candidate_card)?.setOnClickListener { (activity as? SystemsActivity)?.manageNightXImage() }')
+          p.write_text(s)
+          PY
+          git -C oneos diff --check
+      - name: Port SESL9 visual APIs to SESL8
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          root=Path('oneos/app-android')
+          for p in root.rglob('*.kt'):
+              if '/src/' not in str(p):
+                  continue
+              s=p.read_text()
+              t=s
+              if p.name=='SeslToolbarCompatibility.kt':
+                  t=t.replace('import com.google.android.material.oneui.floatingactioncontainer.FloatingToolbarLayout\n','')
+                  t=t.replace('import androidx.core.view.children\n','')
+                  a=t.index('        val appBars =')
+                  b=t.index('    private fun descendants',a)
+                  t=t[:a]+'    }\n\n'+t[b:]
+                  t=t.replace('for (child in root.children) {','for (i in 0 until root.childCount) {\n            val child = root.getChildAt(i)')
+              # Guest code already passed CI with the original narrow port.
+              if '/guest/' in str(p):
+                  t=re.sub(r'\.seslSetFadingEdgeEnabled\((true|false)(?:,[^\n)]*)?\)',r'.setVerticalFadingEdgeEnabled(\1)',s)
+                  t=re.sub(r'(?m)^[ \t]*(?:if \([^\n]*?\) )?\w+\.sesl(?:SetFadingEdgeColor|SetFadingEdgeWindowBottomAlignment|ForceBottomFadingEdgeClamped)\([^\n]*\)[ \t]*$', '',t)
+                  t=re.sub(r';[ \t]*\w+\.seslSetFadingEdgeColor\([^\n]*\)', '',t)
+                  if t!=s:
+                      p.write_text(t)
+                  continue
+              t=re.sub(r'(?m)^([ \t]*)(?:(\w+)\.)?seslSetFadingEdgeEnabled\(([^;\n]*)\)(;[^\n]*)?$',lambda m:m[1]+(m[2]+'.' if m[2] else '')+'setVerticalFadingEdgeEnabled('+m[3].split(',')[0]+')'+(m[4] or ''),t)
+              t=re.sub(r'(?m)^[ \t]*(?:if \([^\n]*?\) )?(?:\w+\.)?sesl(?:SetFadingEdgeColor|SetFadingEdgeWindowBottomAlignment|ForceBottomFadingEdgeClamped|SetAllowTopFadingEdgeWithoutEdgeToEdge)\([^\n]*\)[ \t]*$', '',t)
+              t=re.sub(r';[ \t]*\w+\.seslSetFadingEdgeColor\([^\n]*\)', '',t)
+              t=t.replace('view.seslSetFadingEdgeEnabled(!horizontal)','view.setVerticalFadingEdgeEnabled(!horizontal)')
+              t=t.replace('view.seslSetFadingEdgeEnabled(true)','view.setVerticalFadingEdgeEnabled(true)')
+              t=t.replace('import androidx.preference.SeslPreferenceCaption\n','').replace('SeslPreferenceCaption(context)','Preference(context).also { it.isSelectable = false }')
+              if p.name=='EnvironmentActivity.kt':
+                  t=re.sub(r'outline\.setPath\(androidx\.appcompat\.util\.SeslRoundedCorner\.getSmoothCornerRectPath\(\s*innerRadius, 0f, 0f, view\.width\.toFloat\(\), view\.height\.toFloat\(\)\)\)', 'outline.setRoundRect(0, 0, view.width, view.height, innerRadius)',t)
+              if t!=s:
+                  p.write_text(t)
+          for p in root.rglob('*.xml'):
+              if '/src/' not in str(p):
+                  continue
+              s=p.read_text()
+              t=re.sub(r'\s+app:seslIsBottomSearchView="[^"]*"','',s)
+              t=t.replace('@drawable/sesl_ic_search_bottom_clear','@android:drawable/ic_menu_close_clear_cancel')
+              if t!=s:
+                  p.write_text(t)
+          PY
+          git -C oneos diff --check
+      - name: Prepare independent package migration candidate
+        if: inputs.independent_package
+        run: |
+          mkdir -p package-review
+          git -C oneos grep -n -I 'com.fahadali.oneos' -- app-android switcher scripts > package-review/upstream-package-references.txt || test "$?" = 1
+          python3 - <<'PY'
+          from pathlib import Path
+          p=Path('oneos/app-android/app/build.gradle.kts')
+          s=p.read_text()
+          old='applicationId = "com.fahadali.oneos"'
+          assert s.count(old)==1
+          p.write_text(s.replace(old,'applicationId = "com.gamexos.nightxos"'))
+          PY
+          git -C oneos diff --check
+          printf '%s\n' 'Emulator-only package migration; namespace, guest identity and runtime scripts are unchanged. Runtime and report/update routing require separate review. Not approved for public distribution.' > package-review/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        if: inputs.independent_package
+        with:
+          name: NightXOS-package-migration-review
+          path: package-review/
+      - name: Prepare persistent release signing
+        if: inputs.release_candidate
+        env:
+          KEYSTORE: ${{ secrets.NIGHTX_APK_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.NIGHTX_APK_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.NIGHTX_APK_KEY_PASSWORD }}
+        run: |
+          test -n "$KEYSTORE" && test -n "$KS_PASS" && test -n "$KEY_PASS"
+          umask 077
+          mkdir -p "$HOME/.oneos-release"
+          printf '%s' "$KEYSTORE" | base64 -d > "$HOME/.oneos-release/nightxos.jks"
+          printf 'storeFile=%s\nstorePassword=%s\nkeyAlias=nightxos\nkeyPassword=%s\n' "$HOME/.oneos-release/nightxos.jks" "$KS_PASS" "$KEY_PASS" > "$HOME/.oneos-release/keystore.properties"
+      - name: Build and stage upstream debug guest manager
+        working-directory: oneos
+        run: |
+          chmod +x app-android/gradlew
+          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+            sh scripts/build-guest-manager.sh release
+          else
+            sh scripts/build-guest-manager.sh --debug
+          fi
+          test -s switcher/assets/guest_manager.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-guest-manager-debug
+          path: oneos/switcher/assets/guest_manager.apk
+          if-no-files-found: error
+      - name: Synchronize generated image documentation
+        working-directory: oneos/app-android
+        shell: bash
+        run: |
+          if ! ./gradlew --no-daemon --max-workers=2 :core:model:test --tests '*ImageGuideTest'; then
+            test -s core/model/build/download-images.md
+            cp core/model/build/download-images.md ../docs/download-images.md
+          fi
+          ./gradlew --no-daemon --max-workers=2 :core:model:test --tests '*ImageGuideTest'
+      - name: Build full upstream UI and test model
+        working-directory: oneos/app-android
+        shell: bash
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :core:model:test :app:assembleFullDebug 2>&1 | tee ../../full-build.log
+      - name: Build signed release candidate
+        if: inputs.release_candidate
+        working-directory: oneos/app-android
+        run: |
+          ./gradlew --no-daemon --max-workers=2 :app:assembleFullRelease
+          sdkmanager 'build-tools;36.0.0'
+          mkdir -p ../../release-output
+          cp app/build/outputs/apk/full/release/*.apk ../../release-output/
+          apk=$(find ../../release-output -name '*.apk' -print -quit)
+          "$ANDROID_HOME/build-tools/36.0.0/apksigner" verify --print-certs "$apk" > ../../release-output/certificate.txt
+          apkanalyzer manifest debuggable "$apk" | grep -qx false
+          if [[ '${{ inputs.independent_package }}' == true ]]; then
+            apkanalyzer manifest application-id "$apk" | grep -qx com.gamexos.nightxos
+            cp ../../package-review/STATUS.txt ../../release-output/
+          fi
+          cp ../LICENSE ../NOTICE ../../release-output/
+      - name: Enable emulator KVM access
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Prepare emulator test script
+        shell: bash
+        run: |
+          mkdir -p emulator-results
+          cat > emulator-results/test-launch.sh <<'SH'
+          #!/usr/bin/env bash
+          set -euo pipefail
+          cd "$GITHUB_WORKSPACE"
+          APK=$(find oneos/app-android/app/build/outputs/apk/full/debug -name '*.apk' -print -quit)
+          test -s "$APK"
+          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
+            APK=$(find release-output -name '*.apk' -print -quit)
+          fi
+          PKG=$(apkanalyzer manifest application-id "$APK")
+          trap 'adb logcat -d -v threadtime > emulator-results/logcat.txt; adb shell dumpsys activity activities > emulator-results/activities.txt; adb exec-out screencap -p > emulator-results/screenshot.png' EXIT
+          adb install "$APK" | tee emulator-results/install.txt
+          adb logcat -c
+          adb shell input keyevent 82
+          COMPONENT=$(adb shell cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tail -1 | tr -d '\r')
+          test -n "$COMPONENT"
+          adb shell am start -W -n "$COMPONENT" | tee emulator-results/launch.txt
+          sleep 25
+          adb logcat -d -b crash | tee emulator-results/crash.txt
+          adb shell pidof "$PKG" > emulator-results/pid.txt
+          adb shell dumpsys activity activities > emulator-results/activities.txt
+          grep -E 'mResumedActivity|topResumedActivity' emulator-results/activities.txt | grep -F "$PKG"
+          if grep -F "Process: $PKG" emulator-results/crash.txt; then exit 1; fi
+          SH
+      - name: Test Full UI launch on Android emulator
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 36
+          arch: x86_64
+          target: google_apis
+          disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim
+          script: bash "$GITHUB_WORKSPACE/emulator-results/test-launch.sh"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-emulator-launch-diagnostics
+          path: emulator-results/
+          if-no-files-found: warn
+      - name: Stage verified switcher APK and instructions
+        env:
+          BASE_TAG: ${{ inputs.base_release_tag || 'v0.6.0-experimental' }}
+          BASE_ASSET: ${{ inputs.base_asset_name || 'app-full-release.apk' }}
+        run: |
+          set -euo pipefail
+          test -s "repo-release-input/$BASE_ASSET"
+          sha=$(awk -F= '$1=="sha256"{print $2}' repo-release-input/release-metadata.txt)
+          cat > repo-release-input/switch-instructions.txt <<TXT
+          NightXOS OneOS Switcher Bundle
+          Verified release APK: $BASE_ASSET ($BASE_TAG from $GITHUB_REPOSITORY)
+          SHA-256: $sha
+
+          Uses OneOS's original download, overlay validation, and switching engine.
+          To switch mode with your existing verified guest image (.img.gz):
+          1. Install the built NightXOS OneOS Full UI APK (or $BASE_ASSET) alongside its staged guest manager.
+          2. Open the NightXOS 2.0 card to verify your existing .img.gz SHA-256:
+             - OneOS PixelOS 17 base .img.gz file SHA-256: 4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca
+             - NightXOS 18 candidate raw image SHA-256: 5b18d01294229b318e4bb9dea9f488da59dc580e02d2e4cccb8f1ca5f3476a0b
+          3. Return to the OneOS systems list directly below the card to start switch mode.
+          Do not bypass OneOS digest/overlay checks or install unverified images on a primary device.
+          TXT
+          if [[ -d release-output ]]; then
+            cp repo-release-input/release-metadata.txt repo-release-input/switch-instructions.txt release-output/
+          fi
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-OneOS-switcher-apk
+          path: repo-release-input/
+          if-no-files-found: error
+      - name: Collect internal test APK
+        run: |
+          mkdir output
+          cp oneos/app-android/app/build/outputs/apk/full/debug/*.apk output/
+          cp oneos/LICENSE oneos/NOTICE sesl8-resolved.txt repo-release-input/release-metadata.txt repo-release-input/switch-instructions.txt output/
+          git -C oneos diff > output/branding.patch
+          printf '%s\n' 'Internal UI test build; compiled against SDK 36.1, not upstream SDK 37. Original OneOS image pins, overlay checks, and switching gates retained. See switch-instructions.txt for verified switcher APK and .img.gz digests.' > output/STATUS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-OneOS-full-ui-internal-test
+          path: output/
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightXOS-SDK-diagnostics
+          path: |
+            sdk-packages.txt
+            full-build.log
+          if-no-files-found: ignore
+      - uses: actions/upload-artifact@v4
+        if: inputs.release_candidate && success()
+        with:
+          name: NightXOS-release-candidate
+          path: release-output/
+          if-no-files-found: error
+      - name: Remove signing material
+        if: always() && inputs.release_candidate
+        run: rm -rf "$HOME/.oneos-release"

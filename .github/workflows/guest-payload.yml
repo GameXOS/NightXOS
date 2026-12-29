@@ -1,0 +1,33 @@
+name: Night Guest Payload
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  payload:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - run: gradle :app:assembleDebug
+      - run: gradle -p nightui :ui:assembleDebug :cc:assembleDebug
+      - name: Verify and assemble staging tree
+        run: |
+          set -euo pipefail
+          mkdir -p out
+          python3 tools/build_bootanimation.py out/bootanimation.zip
+          sdktools=$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -1)
+          python3 tools/stage_system_ui.py out/system-ui-review.zip "$sdktools" app/build/outputs/apk/debug/app-debug.apk nightui/ui/build/outputs/apk/debug/ui-debug.apk nightui/cc/build/outputs/apk/debug/cc-debug.apk
+          python3 tools/stage_bootanimation.py out/bootanimation.zip out/bootanimation-review.zip
+          python3 tools/assemble_guest_payload.py --launcher app/build/outputs/apk/debug/app-debug.apk --ui nightui/ui/build/outputs/apk/debug/ui-debug.apk --cc nightui/cc/build/outputs/apk/debug/cc-debug.apk --boot out/bootanimation.zip --output out/guest-payload
+          python3 -c 'import pathlib,json,hashlib; p=pathlib.Path("out/guest-payload"); m=json.loads((p/"manifest.json").read_text()); assert len(m["files"])==4 and m["staging_only"] and not m["installation_allowed"]; assert all(hashlib.sha256((p/f["path"]).read_bytes()).hexdigest()==f["sha256"] for f in m["files"])'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-guest-staging-only
+          path: out/guest-payload/
+          if-no-files-found: error

@@ -1,0 +1,114 @@
+name: NightXOS Image Release
+on:
+  workflow_dispatch:
+    inputs:
+      build_run:
+        description: Successful PixelOS ROM Build run ID
+        required: true
+        type: string
+      version:
+        description: Experimental version (e.g. 2.0.1)
+        required: true
+        type: string
+      publish:
+        description: Publish after all verification gates
+        type: boolean
+        default: false
+permissions:
+  contents: read
+  actions: read
+concurrency:
+  group: nightx-image-release
+  cancel-in-progress: false
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: nightx-image-review
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ inputs.build_run }}
+      VERSION: ${{ inputs.version }}
+      REVIEW_KEY: ${{ vars.NIGHTX_REVIEW_PUBLIC_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate build provenance
+        run: |
+          set -euo pipefail
+          [[ "$RUN_ID" =~ ^[0-9]+$ ]]
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID" > run.json
+          jq -e '.conclusion=="success" and .head_branch=="main" and .event=="workflow_dispatch" and (.path|startswith(".github/workflows/pixelos-rom-build.yml"))' run.json
+          gh run download "$RUN_ID" -n NightXOS-experimental-partitions -D candidate
+          # Independent, signed review of the exact image hashes is mandatory.
+          gh run download "$RUN_ID" -n NightXOS-image-review -D review
+          test -n "$REVIEW_KEY"
+          printf '%s\n' "$REVIEW_KEY" > review-key.pem
+          openssl dgst -sha256 -verify review-key.pem -signature review/review.sig review/review.json
+          cd candidate
+          sha256sum -c SHA256SUMS
+          for part in system product; do
+            test -s "night-$part.img.gz"
+            gzip -t "night-$part.img.gz"
+            test "$(stat -c%s "night-$part.img.gz")" -lt 2147483648
+          done
+          test -s nightx-source-lock.xml
+          test -s built-apps.sha256
+          sys=$(sha256sum night-system.img.gz | cut -d' ' -f1)
+          prod=$(sha256sum night-product.img.gz | cut -d' ' -f1)
+          sha=$(jq -r .head_sha ../run.json)
+          jq -e --arg sys "$sys" --arg prod "$prod" --arg sha "$sha" --arg run "$RUN_ID" '
+            .system_sha256==$sys and .product_sha256==$prod and .commit==$sha and .build_run==$run and
+            .emulator_boot=="pass" and .emulator_reboot=="pass" and .crash_regression=="pass" and
+            .redistribution_approved==true and .security_review=="pass"
+          ' ../review/review.json
+          mkdir ../dist
+          cp night-system.img.gz night-product.img.gz nightx-source-lock.xml built-apps.sha256 ../dist/
+          cp ../review/review.json ../review/review.sig ../dist/
+          cd ../dist
+          jq -n --arg version "$VERSION" --arg sha "$sha" --arg sys "$sys" --arg prod "$prod"             --arg run "$RUN_ID" '{version:$version,channel:"experimental",commit:$sha,build_run:$run,physical_device_verified:false,ota_install_allowed:false,images:[{file:"night-system.img.gz",sha256:$sys},{file:"night-product.img.gz",sha256:$prod}]}' > ota-manifest.json
+          sha256sum night-*.img.gz ota-manifest.json > SHA256SUMS
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightXOS-verified-release-candidate
+          path: dist/
+          if-no-files-found: error
+  release:
+    needs: verify
+    if: inputs.publish && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: nightx-image-release
+    permissions:
+      contents: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      VERSION: ${{ inputs.version }}
+      SIGNING_KEY: ${{ secrets.NIGHTX_RELEASE_SIGNING_KEY }}
+      PUBLIC_KEY: ${{ vars.NIGHTX_RELEASE_PUBLIC_KEY }}
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: NightXOS-verified-release-candidate
+          path: dist
+      - name: Sign and publish experimental images
+        run: |
+          set -euo pipefail
+          test -n "$SIGNING_KEY"
+          test -n "$PUBLIC_KEY"
+          umask 077
+          key=$(mktemp)
+          pub=$(mktemp)
+          trap 'rm -f "$key" "$pub"' EXIT
+          printf '%s\n' "$SIGNING_KEY" > "$key"
+          printf '%s\n' "$PUBLIC_KEY" > "$pub"
+          cd dist
+          sha256sum -c SHA256SUMS
+          openssl dgst -sha256 -sign "$key" -out ota-manifest.sig ota-manifest.json
+          openssl dgst -sha256 -verify "$pub" -signature ota-manifest.sig ota-manifest.json
+          sha=$(jq -r .commit ota-manifest.json)
+          tag="nightxos-$VERSION-experimental"
+          gh release create "$tag" ./* --target "$sha" --draft --prerelease --latest=false --title "NightXOS $VERSION Experimental" --notes "Emulator-reviewed partition images only. Physical device compatibility unverified. OTA installation disabled."
+          gh release edit "$tag" --draft=false --prerelease --latest=false

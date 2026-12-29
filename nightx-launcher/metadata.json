@@ -1,0 +1,6 @@
+{
+  "name": "NightXOS",
+  "description": "An iOS-style Android launcher with App Library, fluid spring transitions, custom icons, widgets, dark mode, badges, and gesture controls.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

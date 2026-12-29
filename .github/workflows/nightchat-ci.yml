@@ -1,0 +1,96 @@
+name: NightChat Android CI
+on:
+  push:
+    paths:
+      - 'nightchat/**'
+      - '.github/workflows/nightchat-ci.yml'
+  pull_request:
+    paths:
+      - 'nightchat/**'
+      - '.github/workflows/nightchat-ci.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: nightchat
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.0'
+      - name: Install Android SDK
+        run: |
+          command -v sdkmanager
+          test -f "$ANDROID_HOME/platforms/android-35/android.jar"
+          test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
+      - name: Build and check
+        run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Run Android session regression tests
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sdkmanager "emulator" "system-images;android-35;default;x86_64"
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/nightchat-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n nightchat-ci -k "system-images;android-35;default;x86_64" --force <<< no
+          test -s "$ANDROID_AVD_HOME/nightchat-ci.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx nightchat-ci
+          test -c /dev/kvm
+          sudo setfacl -m "u:$(id -un):rw" /dev/kvm
+          test -r /dev/kvm && test -w /dev/kvm
+          "$ANDROID_HOME/emulator/emulator" -accel-check
+          "$ANDROID_HOME/emulator/emulator" -avd nightchat-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/nightchat-emulator.log" 2>&1 &
+          emulator_pid=$!
+          trap 'adb emu kill || true; kill "$emulator_pid" 2>/dev/null || true' EXIT
+          adb start-server
+          ready=0
+          for attempt in $(seq 1 90); do
+            if ! kill -0 "$emulator_pid" 2>/dev/null; then
+              cat "$RUNNER_TEMP/nightchat-emulator.log"
+              exit 1
+            fi
+            if adb devices | grep -qE '^emulator-[0-9]+[[:space:]]+device[[:space:]]*$'; then
+              ready=1
+              break
+            fi
+            sleep 5
+          done
+          if [ "$ready" != 1 ]; then
+            adb devices
+            cat "$RUNNER_TEMP/nightchat-emulator.log"
+            exit 1
+          fi
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
+          adb shell input keyevent 82
+          gradle --no-daemon :app:connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightChat-instrumentation-results
+          path: |
+            nightchat/app/build/outputs/androidTest-results/
+            ${{ runner.temp }}/nightchat-emulator.log
+          if-no-files-found: warn
+      - name: Verify APK
+        run: |
+          test -s app/build/outputs/apk/debug/app-debug.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify app/build/outputs/apk/debug/app-debug.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: NightChat-debug
+          path: nightchat/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

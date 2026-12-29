@@ -1,0 +1,47 @@
+name: Pixel18 Guest Review
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'tools/package_pixel18_guest.py'
+      - 'tools/package_night_system.py'
+      - '.github/workflows/pixel18-guest-review.yml'
+permissions:
+  contents: read
+jobs:
+  contract:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: fahadalijaved/OneOS
+          ref: v0.5.79
+          path: upstream
+          persist-credentials: false
+      - name: Verify source package reference
+        run: |
+          test "$(git -C upstream rev-parse --short=7 HEAD)" = 09593ac
+          grep -F 'overlays_pixel18_panther_r11' upstream/app-android/app/build.gradle.kts
+      - name: Test packaging using synthetic fixture only
+        run: |
+          set -euo pipefail
+          work=$(mktemp -d)
+          export work
+          truncate -s 16M "$work/fixture.img"
+          mkfs.ext4 -q -F "$work/fixture.img"
+          printf 'synthetic overlay fixture' > "$work/overlay"
+          python3 - <<'PY'
+          import hashlib,json,os,pathlib
+          p=pathlib.Path(os.environ["work"])
+          def digest(n): return hashlib.sha256((p/n).read_bytes()).hexdigest()
+          m=dict(base="Android 18",package="pixel18",runtime="OneOS 0.5.79",overlay="overlays_pixel18_panther_r11",image_sha256=digest("fixture.img"),overlay_sha256=digest("overlay"),license_reference="synthetic test only")
+          (p/"metadata.json").write_text(json.dumps(m))
+          PY
+          python3 tools/package_pixel18_guest.py --metadata "$work/metadata.json" --source "$work/fixture.img" --overlay "$work/overlay" --output "$work/fixture.img.gz"
+          gzip -dc "$work/fixture.img.gz" > "$work/restored.img"
+          cmp "$work/fixture.img" "$work/restored.img"
+          printf 'tampered' >> "$work/overlay"
+          if python3 tools/package_pixel18_guest.py --metadata "$work/metadata.json" --source "$work/fixture.img" --overlay "$work/overlay" --output "$work/rejected.img.gz"; then exit 1; fi
+          test ! -e "$work/rejected.img.gz"
+          echo "Fixture contract only; no real guest boot or compatibility certification."

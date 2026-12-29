@@ -1,0 +1,9 @@
+# Experimental call-engine source lock; not an APK runtime dependency yet.
+telegram_x=https://github.com/TGX-Android/Telegram-X.git
+telegram_x_commit=ec7971cf821afc81822eb6e1bfb8d2e668f44e8a
+telegram_x_license=GPL-3.0
+tgcalls=https://github.com/TGX-Android/tgcalls.git
+tgcalls_commit=f27ba2ebfe24b0baab8e0a5c89650412dcc175de
+webrtc=https://github.com/TGX-Android/webrtc.git
+webrtc_commit=a9720a84a423c78d1fd71f26c574172d4a793649
+abis=arm64-v8a x86_64

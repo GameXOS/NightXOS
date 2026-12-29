@@ -1,0 +1,11 @@
+{
+  "source": "https://github.com/GameXOS/OneLineage",
+  "upstream": "https://github.com/WeWaffles/OneLineage",
+  "license": "Apache-2.0",
+  "license_blob": "d645695673349e3947e8e5ae42332d0ac3164cd7",
+  "notice_blob": "7f6626e0c63e5cfef6e7a5f20220556b1486c8ba",
+  "scope": "Current licensed source; third-party components retain original terms",
+  "runtime_imported": false,
+  "guest_boot_verified": false,
+  "installation_allowed": false
+}

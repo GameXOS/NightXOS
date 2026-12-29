@@ -1,0 +1,8 @@
+<resources>
+    <string name="app_name">NightXOS</string>
+    <string name="search_hint">Search apps &amp; actions</string>
+    <string name="app_library_title">App Library</string>
+    <string name="studio_title">NightXOS Studio</string>
+    <string name="done_label">Done</string>
+    <string name="add_widget">Add Widget</string>
+</resources>

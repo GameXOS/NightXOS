@@ -1,0 +1,3 @@
+import {test} from 'node:test';import assert from 'node:assert/strict';import {validateConfig} from '../web/config.mjs';
+test('accept public endpoint and publishable key',()=>assert.deepEqual(validateConfig('https://example.supabase.co','sb_publishable_example'),{url:'https://example.supabase.co',key:'sb_publishable_example'}));
+test('reject secret keys and unsafe endpoints',()=>{for(const url of ['http://example.supabase.co','https://supabase.co.evil.example','https://example.supabase.co/path','https://user@example.supabase.co'])assert.throws(()=>validateConfig(url,'sb_publishable_example'));assert.throws(()=>validateConfig('https://example.supabase.co','sb_secret_example'));});

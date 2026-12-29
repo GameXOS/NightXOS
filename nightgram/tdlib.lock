@@ -1,0 +1,6 @@
+repository=https://github.com/tdlib/td.git
+commit=c8828d50f5eac2fc7089ce1089d7ce9095c61b5e
+license=Boost-1.0
+interface=Java
+abis=arm64-v8a x86_64
+min_api=26

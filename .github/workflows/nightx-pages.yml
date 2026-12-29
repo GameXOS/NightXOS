@@ -1,0 +1,40 @@
+name: NightX Web Pages
+on:
+  push:
+    branches: [main]
+    paths: ['cloud/**', '.github/workflows/nightx-pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: nightx-pages
+  cancel-in-progress: false
+jobs:
+  deploy:
+    runs-on: windows-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node --test cloud/tests/*.test.mjs
+        shell: bash
+      - run: node --input-type=module --check < cloud/web/app.js
+        shell: bash
+      - run: node --check cloud/web/navigation.js
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: cloud/web
+          name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+      - uses: actions/deploy-pages@v4
+        id: deployment
+        with:
+          artifact_name: github-pages-${{ github.run_id }}-${{ github.run_attempt }}
+
+# Redeploy NightX Web from the current main branch.

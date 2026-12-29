@@ -1,0 +1,2 @@
+# NightChat 0.1
+Independent Android client prototype. Kotlin / Compose, no Telegram, Instagram or Google Play Services dependency. NightID screen is intentionally disabled until real authentication is implemented. No E2EE or calls are claimed. Build with JDK 17, Android SDK 35 and Gradle 8.9: `gradle :app:assembleDebug`. Backend currently uses Supabase; Matrix interoperability and E2EE require a separate design decision and verification. Do not publish as stable. Dependency licenses and F-Droid eligibility require review.
