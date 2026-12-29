@@ -14,7 +14,7 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     defaults:
       run:
         working-directory: nightchat
@@ -39,6 +39,25 @@ jobs:
           test -x "$ANDROID_HOME/build-tools/35.0.0/apksigner"
       - name: Build and check
         run: gradle --no-daemon :app:assembleDebug :app:testDebugUnitTest :app:lintDebug
+      - name: Run Android session regression tests
+        timeout-minutes: 20
+        run: |
+          set -euo pipefail
+          sdkmanager "emulator" "system-images;android-35;default;x86_64"
+          echo no | avdmanager create avd -n nightchat-ci -k "system-images;android-35;default;x86_64" --force
+          test -r /dev/kvm && test -w /dev/kvm
+          emulator -avd nightchat-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/nightchat-emulator.log" 2>&1 &
+          trap 'adb emu kill || true' EXIT
+          timeout 180 adb wait-for-device
+          timeout 300 bash -c 'until [ "$(adb shell getprop sys.boot_completed | tr -d "\r")" = 1 ]; do sleep 5; done'
+          adb shell input keyevent 82
+          gradle --no-daemon :app:connectedDebugAndroidTest
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: NightChat-instrumentation-results
+          path: nightchat/app/build/outputs/androidTest-results/
+          if-no-files-found: warn
       - name: Verify APK
         run: |
           test -s app/build/outputs/apk/debug/app-debug.apk
