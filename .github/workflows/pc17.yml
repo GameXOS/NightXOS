@@ -62,9 +62,15 @@ jobs:
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
           pkg='system-images;android-37.0;google_apis_playstore;x86_64'
           sdkmanager "emulator" "$pkg"
-          echo no | avdmanager create avd -n pc17 -k "$pkg"
-          emulator -avd pc17 -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim > emulator.log 2>&1 &
-          timeout 360 adb wait-for-device
+          echo no | avdmanager create avd -d pixel_6 -n pc17 -k "$pkg"
+          emulator -avd pc17 -no-window -no-audio -gpu software -memory 4096 -cores 2 -no-snapshot -no-boot-anim > >(tee emulator.log) 2>&1 &
+          pid=$!
+          for i in {1..90}; do
+            kill -0 "$pid" || exit 1
+            if adb get-state 2>/dev/null | grep -q device; then break; fi
+            sleep 2
+          done
+          adb get-state
           for i in {1..150}; do
             if [[ "$(adb shell getprop sys.boot_completed)" = 1 ]]; then break; fi
             sleep 2
