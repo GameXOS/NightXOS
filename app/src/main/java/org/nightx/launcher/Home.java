@@ -37,7 +37,7 @@ public class Home extends Activity {
  void resizeWidget(){if(getPreferences(0).getInt("widget",-1)<0){Toast.makeText(this,t("Add a widget first","Önce widget ekle"),0).show();return;}new AlertDialog.Builder(this).setTitle(t("Widget size","Widget boyutu")).setItems(new String[]{t("Compact","Küçük"),t("Medium","Orta"),t("Large","Büyük")},(d,i)->{getPreferences(0).edit().putInt("widget_height",new int[]{90,150,220}[i]).apply();page=0;render();}).show();}
  void removeWidget(){int id=getPreferences(0).getInt("widget",-1);if(id>=0)widgetHost.deleteAppWidgetId(id);getPreferences(0).edit().remove("widget").apply();render();}
  int pageCount(){return Math.max(1,(apps.size()+1+columns*4-1)/(columns*4));}
- void nextPage(int delta){int max=pageCount();int next=Math.max(-1,Math.min(max,page+delta));if(next==page)return;page=next;render();if(!motionEnabled())return;root.setTranslationX(dp(delta>0?35:-35));root.setAlpha(.65f);root.animate().translationX(0).alpha(1).setDuration(220).start();}
+ void nextPage(int delta){int max=pageCount();int next=Math.max(-1,Math.min(max,page+delta));if(next==page)return;page=next;render();if(!motionEnabled())return;grid.setTranslationX(dp(delta>0?35:-35));settlePage(grid,0,0,0);}
  void renderEdge(){
   boolean today=page==-1;
   root.addView(label(today?t("Today","Bugün"):t("App Library","Uygulama Arşivi"),26));
