@@ -1,4 +1,4 @@
-name: NIGHTXOS A376 OneOS 0.5.79
+name: NIGHTXOS A376 + X610 OneOS 0.5.79
 on:
   push:
     branches: [nightxos-oneos]
@@ -31,7 +31,10 @@ jobs:
           echo "Experimental compile SDK 36 compatibility build; target SDK unchanged."
       - uses: actions/checkout@v4
         with:
-          sparse-checkout: a376
+          sparse-checkout: |
+            a376
+            oneos
+            aurora
           persist-credentials: false
       - name: Verify exact PC17 ARM64 build
         env:
@@ -40,18 +43,11 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18153632096/zip" > guest.zip
           echo "0fb31226770dda1d528e6b75fbec893b7a6eacf4191d4bfa1c03296055b6d122  guest.zip" | sha256sum -c -
           unzip -q guest.zip -d guest
-      - name: Fetch pinned OneOS
-        env:
-          ONEOS_REF: ${{ inputs.oneos_ref || '9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09' }}
+      - name: Check vendored OneOS version and SM-X610 route
         run: |
-          [[ "$ONEOS_REF" =~ ^[A-Za-z0-9._-]+$ ]]
-          git clone https://github.com/fahadalijaved/OneOS.git oneos
-          git -C oneos checkout --detach "$ONEOS_REF"
-          if [[ "$ONEOS_REF" == "9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09" ]]; then
-            grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
-          else
-            grep -F 'versionName =' oneos/app-android/app/build.gradle.kts | head -n 5
-          fi
+          grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
+          grep -F '"tab-s9-fe-plus lineage24-infiniti") echo lineage ;;' oneos/app-android/app/src/full/assets/root/oneos_root.sh
+          sh -n oneos/app-android/app/src/full/assets/root/oneos_root.sh
       - run: python3 a376/pin.py
       - uses: actions/upload-artifact@v4
         with:
@@ -226,12 +222,12 @@ jobs:
         run: |
           mkdir output
           cp oneos/app-android/app/build/outputs/apk/full/debug/*.apk output/
-          cp oneos/LICENSE oneos/NOTICE lineage-pin.txt output/
+          cp aurora/Aurora.apk a376/X610.md oneos/LICENSE oneos/NOTICE lineage-pin.txt output/
           git -C oneos diff > output/night.patch
           sha256sum output/*.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: NIGHTXOS-A376-0579
+          name: NIGHTXOS-A376-X610-0579
           path: output/
       - name: Enable emulator KVM access
         run: |

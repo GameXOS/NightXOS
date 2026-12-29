@@ -1555,9 +1555,10 @@ object Profiles {
     )
 
     /** Galaxy Tab S9 FE+ (Wi-Fi), from a probe report of 2026-11-24 (SM-X610, gts9fepwifi, Exynos 1380, One UI 9.0). */
+    // NIGHTXOS: SM-X610 only; experimental Android 17 guest.
     val TAB_S9_FE_PLUS = PhoneProfile(
         id = ID_TAB_S9_FE_PLUS, label = "Galaxy Tab S9 FE+", modelPrefix = "SM-X610", codename = "gts9fepwifi", socModel = "s5e8835",
-        form = FormFactor.BAR, choices = listOf(OXYGEN17_PAD_CHOICE, ONEUI95_CHOICE), notes = listOf(TABLET, EXYNOS),
+        form = FormFactor.BAR, choices = listOf(OXYGEN17_PAD_CHOICE, LINEAGE_CHOICE, ONEUI95_CHOICE), notes = listOf(TABLET, EXYNOS),
     )
 
     /**

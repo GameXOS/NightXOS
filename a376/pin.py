@@ -27,13 +27,14 @@ def change(file, before, after, count=1):
 
 model = next(src.rglob("Images.kt"))
 shell = src/"app/src/full/assets/root/oneos_root.sh"
+assert '"tab-s9-fe-plus lineage24-infiniti") echo lineage ;;' in shell.read_text()
 assert '"a37 lineage24-infiniti") echo lineage ;;' in shell.read_text()
 for file in (model,shell,src/"packages/patch-sources.json"):
     change(file, old, raw)
 change(model, "1_076_352_597L", f"{size}L")
 change(model, "20fdf29d8dae4579b28608b7d94b6355cc720964994a4c130d34bb6568354c33", gz)
-change(model, "LineageOS 24, OnePlus 15 build", "LineageOS 24 · NIGHTXOS A376 (local)")
-change(model, "LineageOS 24 (Android 17) from the OnePlus 15. Experimental. Google apps come from One UI.", "NIGHTXOS ARM64 · Local file only · A376 boot untested.")
+change(model, "LineageOS 24, OnePlus 15 build", "LineageOS 24 · NIGHTXOS A376 + X610 (local)")
+change(model, "LineageOS 24 (Android 17) from the OnePlus 15. Experimental. Google apps come from One UI.", "NIGHTXOS ARM64 · Local file only · A376 + X610 boot untested.")
 change(model, f'rawSha256 = "{raw}",\n        testedOn = "Galaxy Z Fold8 Ultra",', f'rawSha256 = "{raw}",\n        testedOn = null,')
 for file in (model,next(src.rglob("ImagesTest.kt"))):
     key = "OneOS_LineageOS24_OnePlus15.img.gz"
@@ -41,18 +42,18 @@ for file in (model,next(src.rglob("ImagesTest.kt"))):
     assert n
     change(file,key,archive.name,n)
 for file in (src/"app/src/full/res").glob("values*/strings.xml"):
-    text=file.read_text().replace('name="app_name">OneOS<','name="app_name">NIGHTXOS A376<')
+    text=file.read_text().replace('name="app_name">OneOS<','name="app_name">NIGHTXOS A376 + X610<')
     file.write_text(text)
 info = f"{archive.name} {size} {gz}\nraw {length} {raw}\n"
 Path("lineage-pin.txt").write_text(info)
 print(info)
 doc = Path("oneos/docs/devices.json")
 label = "LineageOS 24, OnePlus 15 build"
-change(doc,label,"LineageOS 24 · NIGHTXOS A376 (local)",doc.read_text().count(label))
+change(doc,label,"LineageOS 24 · NIGHTXOS A376 + X610 (local)",doc.read_text().count(label))
 res = src/"app/src/main/res"
 change(res/"values/strings_model.xml",
        "LineageOS 24 (Android 17) from the OnePlus 15. Experimental. Google apps come from One UI.",
-       "NIGHTXOS ARM64 · Local file only · A376 boot untested.")
+       "NIGHTXOS ARM64 · Local file only · A376 + X610 boot untested.")
 tr = res/"values-tr/strings_model.xml"
 line = next(s for s in tr.read_text().splitlines() if 'name="image_desc_lineage24_infiniti"' in s)
-change(tr,line,'    <string name="image_desc_lineage24_infiniti">NIGHTXOS ARM64 · İndirilen dosyayı seçin. A376 üzerinde açılış denenmedi.</string>')
+change(tr,line,'    <string name="image_desc_lineage24_infiniti">NIGHTXOS ARM64 · İndirilen dosyayı seçin. A376 + X610 üzerinde açılış denenmedi.</string>')

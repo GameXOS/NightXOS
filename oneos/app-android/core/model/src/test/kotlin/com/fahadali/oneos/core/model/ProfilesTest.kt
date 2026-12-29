@@ -564,7 +564,7 @@ class ProfilesTest {
         assertNull(Profiles.resolve("SM-X400", "gts10lite", "s5e8835").profile)
         assertNull(Profiles.resolve("SM-X406B", "gts10lite", "s5e8855").profile)
         for (p in listOf(Profiles.TAB_S10_LITE, Profiles.TAB_S10_LITE_5G)) {
-            assertEquals(listOf(Profiles.TAB_S9_FE_PLUS.choices, Profiles.TAB_S9_FE_PLUS.notes, Profiles.TAB_S9_FE_PLUS.socModel), listOf(p.choices, p.notes, p.socModel))
+            assertEquals(listOf(Profiles.TAB_S9_FE_PLUS.choices.filterNot { it.imageId == Images.ID_LINEAGE }, Profiles.TAB_S9_FE_PLUS.notes, Profiles.TAB_S9_FE_PLUS.socModel), listOf(p.choices, p.notes, p.socModel))
             assertTrue(p in Profiles.TABLETS)
         }
         // 0.5.48 (owner): the Tab S11 Ultra (SM-X930, gts11uwifi, MT6991; findings-37123bcf), the Tab S11's choices; and
@@ -575,7 +575,16 @@ class ProfilesTest {
         assertEquals(listOf(Profiles.TAB_S11_ULTRA.choices, Profiles.TAB_S11_ULTRA.notes), listOf(Profiles.TAB_S11_ULTRA_5G.choices, Profiles.TAB_S11_ULTRA_5G.notes))
         assertTrue(Profiles.TAB_S11_ULTRA_5G in Profiles.TABLETS)
         assertEquals(listOf(Profiles.TAB_S11.choices, Profiles.TAB_S11.notes), listOf(Profiles.TAB_S11_ULTRA.choices, Profiles.TAB_S11_ULTRA.notes))
-        for (t in Profiles.TABLETS) assertEquals(t.id, listOf(Images.ID_OXYGEN17_PAD, Images.ID_ONEUI95), t.choices.map { it.imageId })
+        for (t in Profiles.TABLETS) {
+            val ids = listOf(Images.ID_OXYGEN17_PAD, Images.ID_ONEUI95)
+            val expected = if (t.id == Profiles.ID_TAB_S9_FE_PLUS) listOf(Images.ID_OXYGEN17_PAD, Images.ID_LINEAGE, Images.ID_ONEUI95) else ids
+            assertEquals(t.id, expected, t.choices.map { it.imageId })
+        }
+        val tablet = Profiles.resolve("SM-X610", "gts9fepwifi", "s5e8835", Profiles.RELEASE).profile!!
+        assertEquals(Profiles.ID_TAB_S9_FE_PLUS, tablet.id)
+        assertEquals(ImageChoice(Images.ID_LINEAGE, PackageSets.ID_LINEAGE, false), tablet.choice(Images.ID_LINEAGE))
+        assertNull(Profiles.resolve("SM-X610", "gts9fewifi", "s5e8835").profile)
+        assertNull(Profiles.resolve("SM-X610", "gts9fepwifi", "s5e8845").profile)
         // Owner (2026-11-25): the tablet system and One UI 9.5 only.
         assertEquals(
             listOf(

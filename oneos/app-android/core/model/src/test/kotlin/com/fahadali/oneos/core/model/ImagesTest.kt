@@ -312,6 +312,7 @@ class ImagesTest {
         // 0.4.83 the Exynos S24 and S24+.
         val origin = Images.ORIGINOS7
         val takes = mapOf(
+            Profiles.TAB_S9_FE_PLUS to listOf(Images.OXYGEN17_PAD, lineage, Images.ONEUI95),
             Profiles.F8U to listOf(n6, pixel, ifx, lineage, hyper, hyperHk, nothing, origin, Images.EVOX_GARNET, Images.HELLOUI17, Images.ONEUI95),
             Profiles.S_ULTRA_8850 to listOf(xin, Images.PIXEL_KODIAK, ifx, lineage, hyper, hyperHk, nothing, origin, Images.PIXELOS_ONYX, Images.EVOX_GARNET, Images.PIXEL18_PANTHER, Images.HELLOUI17, Images.ONEUI95),
             // 0.4.22: the Pixel 9 Pro XL image on the phones without SVE.

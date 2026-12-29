@@ -830,6 +830,7 @@ profile_set() {
         "tab-s10-fe-wifi oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-fe-plus-wifi oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s12-ultra oxygenos17-opd2514") echo oxygen17pad ;;
+        "tab-s9-fe-plus lineage24-infiniti") echo lineage ;; # NIGHTXOS SM-X610
         "tab-s9-fe-plus oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-lite oxygenos17-opd2514") echo oxygen17pad ;;
         "tab-s10-lite-5g oxygenos17-opd2514") echo oxygen17pad ;;
