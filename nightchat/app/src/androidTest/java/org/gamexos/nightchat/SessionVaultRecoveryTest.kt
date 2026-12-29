@@ -1,15 +1,21 @@
 package org.gamexos.nightchat
 
-import android.test.AndroidTestCase
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import org.junit.Assert.*
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
 import java.io.File
 
-@Suppress("DEPRECATION")
-class SessionVaultRecoveryTest : AndroidTestCase() {
+@RunWith(AndroidJUnit4::class)
+class SessionVaultRecoveryTest {
  private lateinit var vault: SessionVault
  private lateinit var base: File
 
- override fun setUp() {
-  super.setUp()
+ @Before
+ fun setUp() {
+  val context = InstrumentationRegistry.getInstrumentation().targetContext
   vault = SessionVault(context)
   base = File(context.noBackupFilesDir, "nightid.session")
   // Never overwrite an existing account session.
@@ -17,6 +23,7 @@ class SessionVaultRecoveryTest : AndroidTestCase() {
    !File(base.path + ".new").exists())
  }
 
+ @Test
  fun testLegacyBackupRecovery() {
   try {
    vault.save("synthetic-test-session")
@@ -28,6 +35,7 @@ class SessionVaultRecoveryTest : AndroidTestCase() {
   }
  }
 
+ @Test
  fun testMalformedRecordIsDiscarded() {
   try {
    base.writeBytes(byteArrayOf(1, 2, 3))
@@ -38,6 +46,7 @@ class SessionVaultRecoveryTest : AndroidTestCase() {
   }
  }
 
+ @Test
  fun testMissingRecordReturnsNull() {
   assertNull(vault.read())
  }
