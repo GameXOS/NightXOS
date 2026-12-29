@@ -44,7 +44,11 @@ jobs:
         run: |
           set -euo pipefail
           sdkmanager "emulator" "system-images;android-35;default;x86_64"
-          echo no | avdmanager create avd -n nightchat-ci -k "system-images;android-35;default;x86_64" --force
+          export ANDROID_AVD_HOME="$RUNNER_TEMP/nightchat-avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          avdmanager create avd -n nightchat-ci -k "system-images;android-35;default;x86_64" --force <<< no
+          test -s "$ANDROID_AVD_HOME/nightchat-ci.ini"
+          "$ANDROID_HOME/emulator/emulator" -list-avds | grep -Fx nightchat-ci
           test -r /dev/kvm && test -w /dev/kvm
           "$ANDROID_HOME/emulator/emulator" -avd nightchat-ci -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > "$RUNNER_TEMP/nightchat-emulator.log" 2>&1 &
           emulator_pid=$!
@@ -74,7 +78,9 @@ jobs:
         if: always()
         with:
           name: NightChat-instrumentation-results
-          path: nightchat/app/build/outputs/androidTest-results/
+          path: |
+            nightchat/app/build/outputs/androidTest-results/
+            ${{ runner.temp }}/nightchat-emulator.log
           if-no-files-found: warn
       - name: Verify APK
         run: |
