@@ -58,7 +58,7 @@ jobs:
           adb shell am force-stop org.nightxos.aurora
           adb shell am start -W -n org.nightxos.aurora/.Desktop
           sleep 3
-          adb shell input tap 90 120
+          adb shell input tap 90 170
           sleep 2
           adb exec-out screencap -p > control.png
           adb logcat -b crash -d

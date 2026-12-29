@@ -145,11 +145,11 @@ public class Desktop extends Activity {
         place(bar,fill,dp(42),Gravity.TOP,0,0);
         if(height>dp(286)&&width>dp(265)){
             LinearLayout card=row(true);card.setBackground(glass(0x48232250,24));card.setElevation(dp(3));
-            TextClock time=new TextClock(this);time.setFormat12Hour("HH:mm");time.setFormat24Hour("HH:mm");
+            TextClock time=new TextClock(this);time.setFormat12Hour("h:mm a");time.setFormat24Hour("HH:mm");
             time.setTextSize(43);time.setTypeface(Typeface.create("sans-serif-light",0));time.setTextColor(-1);
-            card.addView(time);
+            time.setGravity(Gravity.CENTER);card.addView(time,fill,wrap);
             TextClock day=new TextClock(this);day.setFormat12Hour("d MMMM · EEEE");day.setFormat24Hour("d MMMM · EEEE");
-            day.setTextColor(0xfffbecff);day.setTextSize(13);card.addView(day);
+            day.setTextColor(0xfffbecff);day.setTextSize(13);day.setGravity(Gravity.CENTER);card.addView(day,fill,wrap);
             card.setOnClickListener(v->start(new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)));
             place(card,dp(172),dp(115),Gravity.TOP|Gravity.LEFT,dp(18),dp(64));
             shortcut("Dosyalar",this::files,64);
