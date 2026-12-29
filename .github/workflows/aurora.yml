@@ -61,12 +61,25 @@ jobs:
           adb shell input tap 90 170
           sleep 2
           adb exec-out screencap -p > control.png
+          adb shell input keycombination 113 39
+          sleep 1
+          adb shell input keycombination 113 41
+          sleep 2
+          adb exec-out screencap -p > cast.png
+          adb shell input keyevent 111
+          adb shell wm size 1920x1080
+          sleep 2
+          adb shell input keycombination 113 62
+          sleep 1
+          adb shell input keycombination 113 39
+          sleep 2
+          adb exec-out screencap -p > windows.png
           adb logcat -b crash -d
           adb shell pidof org.nightxos.aurora
       - if: always()
         run: |
           python3 -m pip install Pillow
-          for pic in 1080x2340.png 1920x1080.png drawer.png control.png; do
+          for pic in 1080x2340.png 1920x1080.png drawer.png control.png cast.png windows.png; do
             if test -s "$pic"; then
               python3 -c 'import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert("RGB"); im.thumbnail((560,700)); im.save(sys.stdout.buffer, "JPEG",quality=86)' "$pic"  | base64 -w 4000 | sed "s/^/PREVIEW-$pic /"
             fi

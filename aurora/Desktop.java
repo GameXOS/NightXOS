@@ -17,7 +17,80 @@ import java.util.*;
 public class Desktop extends Activity {
     FrameLayout root, surface;
     LinearLayout dock;
-    Dialog dialog;
+    final ArrayList<View> panels=new ArrayList<>();
+    int cascade;
+    GridView shortcuts;
+    int panelCount(){return panels.size();}
+    void close(View card){
+        if(!panels.remove(card))return;
+        if(card.findFocus()!=null)getSystemService(InputMethodManager.class).hideSoftInputFromWindow(card.getWindowToken(),0);
+        card.animate().cancel();
+        card.animate().scaleX(.92f).scaleY(.92f).alpha(0).translationY(dp(16)).setDuration(165)
+            .withEndAction(()->surface.removeView(card)).start();
+    }
+    void closeAll(){for(View v:new ArrayList<>(panels))close(v);}
+    void front(View v){panels.remove(v);panels.add(v);v.bringToFront();}
+    void interactive(View v){
+        v.setFocusable(true);
+        v.setPointerIcon(PointerIcon.getSystemIcon(this,PointerIcon.TYPE_HAND));
+        v.setOnHoverListener((item,event)->{
+            if(event.getActionMasked()==MotionEvent.ACTION_HOVER_ENTER)
+                item.animate().scaleX(1.08f).scaleY(1.08f).translationY(-dp(2)).setDuration(120).start();
+            if(event.getActionMasked()==MotionEvent.ACTION_HOVER_EXIT)
+                item.animate().scaleX(1).scaleY(1).translationY(0).setDuration(140).start();
+            return false;
+        });
+        v.setOnTouchListener((item,event)->{
+            boolean pressed=event.getActionMasked()==MotionEvent.ACTION_DOWN;
+            if(event.getActionMasked()!=MotionEvent.ACTION_MOVE)
+                item.animate().scaleX(pressed?.91f:1).scaleY(pressed?.91f:1).setDuration(115).start();
+            return false;
+        });
+    }
+    void notice(String msg){Toast.makeText(this,msg,Toast.LENGTH_LONG).show();}
+    void cast(){
+        LinearLayout body=window("Ekran",410,320);
+        if(body==null)return;
+        ScrollView scroll=new ScrollView(this);body.addView(scroll,fill,fill);
+        LinearLayout l=row(true);scroll.addView(l);
+        l.addView(action("TV ve kablosuz yansıtma",()->{
+            Intent i=new Intent(Settings.ACTION_CAST_SETTINGS);
+            if(i.resolveActivity(pm)!=null)start(i);else settings(Settings.ACTION_DISPLAY_SETTINGS);
+        }),fill,dp(52));
+        l.addView(action("Ekran ayarları",()->settings(Settings.ACTION_DISPLAY_SETTINGS)),fill,dp(50));
+        android.hardware.display.DisplayManager m=getSystemService(android.hardware.display.DisplayManager.class);
+        Display[] screens=m.getDisplays(android.hardware.display.DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
+        if(screens.length==0)l.addView(text("Bağlı sunum ekranı yok",14),fill,dp(46));
+        for(Display d:screens)l.addView(action("Aurora · "+d.getName(),()->{
+            try{
+                ActivityOptions opts=ActivityOptions.makeBasic().setLaunchDisplayId(d.getDisplayId());
+                startActivity(new Intent(this,Monitor.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK|Intent.FLAG_ACTIVITY_MULTIPLE_TASK),opts.toBundle());
+            }catch(RuntimeException e){notice("Bu ekranda ayrı masaüstü desteklenmiyor");}
+        }),fill,dp(52));
+    }
+    public static class Monitor extends Desktop {}
+    void update(){
+        TextView status=text("Sürüm denetleniyor…",14);
+        LinearLayout body=window("Güncelleme",420,220);
+        if(body==null)return;
+        body.addView(status,fill,dp(54));
+        String base="https://raw.githubusercontent.com/GameXOS/NightXOS/nightxos-oneos/aurora/";
+        new Thread(()->{
+            try{
+                java.net.HttpURLConnection c=(java.net.HttpURLConnection)new java.net.URL(base+"version.txt").openConnection();
+                c.setUseCaches(false);c.setConnectTimeout(7000);c.setReadTimeout(7000);
+                int latest;
+                try(java.io.BufferedReader in=new java.io.BufferedReader(new java.io.InputStreamReader(c.getInputStream()))){
+                    latest=Integer.parseInt(in.readLine().trim());
+                }finally{c.disconnect();}
+                long installed=pm.getPackageInfo(getPackageName(),0).getLongVersionCode();
+                runOnUiThread(()->{
+                    status.setText(latest>installed?"Yeni Aurora sürümü · "+latest:"Aurora güncel · "+installed);
+                    if(latest>installed)body.addView(action("APK indir",()->start(new Intent(Intent.ACTION_VIEW,android.net.Uri.parse(base+"Aurora.apk")))),fill,dp(48));
+                });
+            }catch(Exception e){runOnUiThread(()->status.setText("Sürüm denetlenemedi"));}
+        }).start();
+    }
     SharedPreferences prefs;
     List<ResolveInfo> apps;
     PackageManager pm;
@@ -43,7 +116,7 @@ public class Desktop extends Activity {
         p.setMargins(x,y,x,y);surface.addView(v,p);
     }
     void start(Intent i){
-        try{startActivity(i);if(dialog!=null)dialog.dismiss();}
+        try{startActivity(i);closeAll();}
         catch(RuntimeException e){Toast.makeText(this,"Uygulama açılamadı",Toast.LENGTH_SHORT).show();}
     }
     void settings(String action){start(new Intent(action));}
@@ -58,7 +131,20 @@ public class Desktop extends Activity {
         ResolveInfo r=find("documentsui,filemanager,filesbygoogle,myfiles");
         if(r!=null)launch(r);else start(new Intent(Intent.ACTION_OPEN_DOCUMENT_TREE));
     }
-    void launch(ResolveInfo r){start(Intent.makeMainActivity(ComponentName.unflattenFromString(key(r))));}
+    void launch(ResolveInfo r){launch(r,dock);}
+    void launch(ResolveInfo r,View origin){
+        Intent i=Intent.makeMainActivity(ComponentName.unflattenFromString(key(r)));
+        ActivityOptions opts=ActivityOptions.makeScaleUpAnimation(origin,0,0,Math.max(1,origin.getWidth()),Math.max(1,origin.getHeight()));
+        if(width>=dp(720)&&pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
+                &&prefs.getBoolean("freeform",true)){
+            int offset=dp(22)*(cascade++%5);
+            opts.setLaunchBounds(new Rect(dp(26)+offset,dp(46)+offset,width*2/3+offset,height*2/3+offset));
+        }
+        try{
+            if(surface.getDisplay()!=null)opts.setLaunchDisplayId(surface.getDisplay().getDisplayId());
+            startActivity(i,opts.toBundle());closeAll();
+        }catch(RuntimeException e){start(i);}
+    }
     List<String> pinned(){
         List<String> list=new ArrayList<>();
         if(!prefs.contains("pins")){
@@ -119,31 +205,66 @@ public class Desktop extends Activity {
         apps.removeIf(r->getPackageName().equals(r.activityInfo.packageName));
         apps.sort(new ResolveInfo.DisplayNameComparator(pm));render();
     }
-    protected void onNewIntent(Intent i){super.onNewIntent(i);if(dialog!=null)dialog.dismiss();}
+    protected void onNewIntent(Intent i){super.onNewIntent(i);closeAll();}
     TextView action(String title,Runnable task){
-        TextView t=text(title,14);t.setOnClickListener(v->task.run());t.setFocusable(true);return t;
+        TextView t=text(title,14);t.setOnClickListener(v->task.run());interactive(t);return t;
     }
     void render(){
         if(width<=0||height<=0||apps==null)return;
-        surface.removeAllViews();
+        panels.clear();surface.removeAllViews();
+        surface.setOnClickListener(v->closeAll());
         surface.setOnLongClickListener(v->{wallpaper();return true;});
         LinearLayout bar=row(false);bar.setBackgroundColor(0x55101b3c);
         TextView brand=action("◒  Aurora",this::controls);brand.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(brand,dp(92),fill);
         bar.addView(action("Dosya",this::files),dp(62),fill);
-        if(width>=dp(470))bar.addView(action("Görünüm",this::wallpaper),dp(90),fill);
-        if(width>=dp(610))bar.addView(action("Uygulamalar",this::drawer),dp(104),fill);
+        if(width>=dp(510))bar.addView(action("Görünüm",this::wallpaper),dp(90),fill);
+        if(width>=dp(680))bar.addView(action("Uygulamalar",this::drawer),dp(104),fill);
         bar.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
         TextView search=action("⌕",this::drawer);search.setTextSize(26);search.setContentDescription("Ara");
         bar.addView(search,dp(44),fill);
+        TextView cast=action("▣",this::cast);cast.setContentDescription("TV ve monitör");cast.setTextSize(21);
+        cast.setBackground(glass(0x32b3e9ff,14));bar.addView(cast,dp(42),dp(34));
         TextView cc=action("☷",this::controls);cc.setTextSize(23);cc.setContentDescription("Kontroller");
-        bar.addView(cc,dp(44),fill);
+        cc.setBackground(glass(0x2affffff,14));bar.addView(cc,dp(44),dp(34));
         if(width>dp(540)){
             TextClock date=new TextClock(this);date.setFormat12Hour("EEE d MMM");date.setFormat24Hour("EEE d MMM");
             date.setGravity(Gravity.CENTER);date.setTextColor(-1);bar.addView(date,dp(112),fill);
         }
         place(bar,fill,dp(42),Gravity.TOP,0,0);
-        if(height>dp(286)&&width>dp(265)){
+        boolean wide=width>=dp(670);
+        int top=height>dp(380)?dp(195):dp(52);
+        int available=height-top-dp(96);
+        if(wide){top=dp(54);available=height-top-dp(94);}
+        if(available>=dp(76)){
+            shortcuts=new GridView(this);
+            int space=width-(wide?dp(218):dp(24));
+            int rows=Math.max(1,available/dp(82));
+            int cols=Math.max(1,Math.min(space/dp(80),(apps.size()+rows-1)/rows));
+            cols=Math.max(cols,Math.min(space/dp(100),wide?6:3));
+            shortcuts.setNumColumns(cols);
+            shortcuts.setVerticalSpacing(dp(2));
+            shortcuts.setAdapter(new BaseAdapter(){
+                public int getCount(){return apps.size();}
+                public ResolveInfo getItem(int i){return apps.get(i);}
+                public long getItemId(int i){return i;}
+                public View getView(int i,View old,ViewGroup parent){
+                    ResolveInfo r=getItem(i);
+                    TextView t=text(label(r),12);t.setTextColor(-1);
+                    t.setShadowLayer(dp(4),0,dp(1),0xff151736);
+                    Drawable icon=r.loadIcon(pm);
+                    icon.setBounds(0,0,dp(43),dp(43));t.setCompoundDrawables(null,icon,null,null);
+                    t.setCompoundDrawablePadding(dp(4));t.setPadding(dp(3),dp(6),dp(3),dp(7));
+                    t.setBackground(glass(0x1c27274c,16));interactive(t);t.setFocusable(false);
+                    return t;
+                }
+            });
+            shortcuts.setOnItemClickListener((p,v,i,id)->launch(apps.get(i),v));
+            shortcuts.setOnItemLongClickListener((p,v,i,id)->{toggle(apps.get(i));return true;});
+            FrameLayout.LayoutParams gridPos=new FrameLayout.LayoutParams(space,available,Gravity.RIGHT|Gravity.TOP);
+            gridPos.rightMargin=dp(12);gridPos.topMargin=top;surface.addView(shortcuts,gridPos);
+        }
+        if((wide||height>dp(380))&&width>dp(265)){
             LinearLayout card=row(true);card.setBackground(glass(0x48232250,24));card.setElevation(dp(3));
             TextClock time=new TextClock(this);time.setFormat12Hour("h:mm a");time.setFormat24Hour("HH:mm");
             time.setTextSize(43);time.setTypeface(Typeface.create("sans-serif-light",0));time.setTextColor(-1);
@@ -152,8 +273,8 @@ public class Desktop extends Activity {
             day.setTextColor(0xfffbecff);day.setTextSize(13);day.setGravity(Gravity.CENTER);card.addView(day,fill,wrap);
             card.setOnClickListener(v->start(new Intent(android.provider.AlarmClock.ACTION_SHOW_ALARMS)));
             place(card,dp(172),dp(115),Gravity.TOP|Gravity.LEFT,dp(18),dp(64));
-            shortcut("Dosyalar",this::files,64);
-            if(height>dp(358))shortcut("Uygulamalar",this::drawer,161);
+            if(!wide)shortcut("Dosyalar",this::files,64);
+            
         }
         dock=row(false);dock.setBackground(glass(0x68e7ecff,26));dock.setElevation(dp(9));
         place(dock,wrap,dp(64),Gravity.CENTER_HORIZONTAL|Gravity.BOTTOM,0,dp(12));buildDock();
@@ -177,7 +298,7 @@ public class Desktop extends Activity {
     }
     void shortcut(String label,Runnable task,int top){
         LinearLayout l=row(true);l.addView(new Symbol(label.equals("Dosyalar")),dp(48),dp(48));
-        l.addView(text(label,12),fill,dp(26));l.setOnClickListener(v->task.run());
+        l.addView(text(label,12),fill,dp(26));interactive(l);l.setOnClickListener(v->task.run());
         place(l,dp(92),dp(80),Gravity.TOP|Gravity.RIGHT,dp(5),dp(top));
     }
     void buildDock(){
@@ -186,7 +307,7 @@ public class Desktop extends Activity {
         dock.setPadding(dp(8),0,dp(8),0);
         for(int i=0;i<2;i++){
             Symbol s=new Symbol(i==0);s.setContentDescription(i==0?"Dosyalar":"Uygulamalar");
-            s.setOnClickListener(v->{if(s.folder)files();else drawer();});
+            interactive(s);s.setOnClickListener(v->{if(s.folder)files();else drawer();});
             FrameLayout holder=new FrameLayout(this);holder.addView(s,new FrameLayout.LayoutParams(size-dp(10),size-dp(10),Gravity.CENTER));
             dock.addView(holder,size,size);
         }
@@ -195,36 +316,60 @@ public class Desktop extends Activity {
             if(capacity--<=0)break;
             ResolveInfo r=apps.stream().filter(x->key(x).equals(k)).findFirst().get();
             ImageView item=new ImageView(this);item.setImageDrawable(r.loadIcon(pm));item.setContentDescription(label(r));
-            int pad=dp(4);item.setPadding(pad,pad,pad,pad);item.setOnClickListener(v->launch(r));
+            int pad=dp(4);item.setPadding(pad,pad,pad,pad);interactive(item);item.setOnClickListener(v->launch(r,v));
             item.setOnLongClickListener(v->{toggle(r);return true;});dock.addView(item,size,size);
         }
     }
     void wallpaper(){prefs.edit().putBoolean("cool",!prefs.getBoolean("cool",false)).apply();root.getChildAt(0).invalidate();}
     LinearLayout window(String title,int maxW,int maxH){
-        if(dialog!=null)dialog.dismiss();
-        dialog=new Dialog(this);dialog.requestWindowFeature(Window.FEATURE_NO_TITLE);
+        for(View existing:panels)if(title.equals(existing.getTag())){close(existing);return null;}
+        if(width<dp(620))closeAll();
         LinearLayout body=row(true);body.setGravity(Gravity.TOP);
-        body.setBackground(glass(0xf2262645,24));body.setPadding(dp(12),dp(8),dp(12),dp(12));
+        body.setTag(title);body.setClickable(true);
+        GradientDrawable pane=glass(0xe2262645,24);
+        pane.setColors(new int[]{0xeb434a70,0xe823203c});body.setBackground(pane);body.setElevation(dp(20));body.setPadding(dp(12),dp(8),dp(12),dp(12));
         LinearLayout header=row(false);
         for(int color:new int[]{0xffff655e,0xffffc046,0xff48d47c}){
             TextView dot=text("●",16);dot.setTextColor(color);
             dot.setOnClickListener(v->{
-                if(color==0xff48d47c)dialog.getWindow().setLayout(width,height);
-                else dialog.dismiss();
+                if(color==0xff48d47c){
+                    FrameLayout.LayoutParams lp=(FrameLayout.LayoutParams)body.getLayoutParams();
+                    boolean full=lp.width==width;
+                    lp.width=full?Math.min(width-dp(18),dp(maxW)):width;
+                    lp.height=full?Math.min(height-dp(18),dp(maxH)):height;
+                    body.setX(0);body.setY(0);body.setLayoutParams(lp);
+                }else close(body);
             });
             header.addView(dot,dp(28),dp(40));
         }
-        header.addView(text(title,16),new LinearLayout.LayoutParams(0,dp(42),1));
-        header.addView(action("Kapat",()->dialog.dismiss()),dp(60),dp(42));
+        TextView handle=text(title,16);
+        header.addView(handle,new LinearLayout.LayoutParams(0,dp(42),1));
+        handle.setOnTouchListener(new View.OnTouchListener(){
+            float dx,dy;
+            public boolean onTouch(View v,MotionEvent e){
+                if(e.getActionMasked()==MotionEvent.ACTION_DOWN){
+                    front(body);dx=body.getX()-e.getRawX();dy=body.getY()-e.getRawY();
+                }else if(e.getActionMasked()==MotionEvent.ACTION_MOVE){
+                    body.setX(Math.max(0,Math.min(width-body.getWidth(),e.getRawX()+dx)));
+                    body.setY(Math.max(0,Math.min(height-body.getHeight(),e.getRawY()+dy)));
+                }
+                return true;
+            }
+        });
+        header.addView(action("Kapat",()->close(body)),dp(60),dp(42));
         body.addView(header,fill,dp(42));
-        dialog.setContentView(body);dialog.setCanceledOnTouchOutside(true);
-        Window w=dialog.getWindow();w.setBackgroundDrawable(new ColorDrawable(0));w.setDimAmount(.32f);
-        w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        dialog.show();w.setLayout(Math.min(width-dp(18),dp(maxW)),Math.min(height-dp(18),dp(maxH)));
+        int w=Math.min(width-dp(18),dp(maxW)),h=Math.min(height-dp(18),dp(maxH));
+        FrameLayout.LayoutParams lp=new FrameLayout.LayoutParams(w,h,Gravity.LEFT|Gravity.TOP);
+        lp.leftMargin=width>=dp(620)&&title.equals("Denetim")?width-w-dp(12):(width-w)/2;
+        lp.topMargin=Math.min((height-h)/2,dp(54+18*panelCount()));
+        surface.addView(body,lp);panels.add(body);
+        body.setScaleX(.88f);body.setScaleY(.88f);body.setAlpha(0f);body.setTranslationY(-dp(12));
+        body.animate().scaleX(1).scaleY(1).translationY(0).alpha(1).setDuration(240)
+            .setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
         return body;
     }
     void drawer(){
-        LinearLayout body=window("Uygulamalar",790,620);
+        LinearLayout body=window("Uygulamalar",790,620);if(body==null)return;
         EditText query=new EditText(this);query.setHint("Uygulama ara");query.setSingleLine();
         query.setHintTextColor(0xffbabbd5);query.setTextColor(-1);query.setTextSize(16);
         query.setBackground(glass(0x26ffffff,14));query.setPadding(dp(14),0,dp(14),0);
@@ -244,7 +389,7 @@ public class Desktop extends Activity {
                 t.setPadding(dp(3),dp(9),dp(3),dp(9));return t;
             }
         };
-        grid.setAdapter(adapter);grid.setOnItemClickListener((p,v,i,id)->launch(shown.get(i)));
+        grid.setAdapter(adapter);grid.setOnItemClickListener((p,v,i,id)->launch(shown.get(i),v));
         grid.setOnItemLongClickListener((p,v,i,id)->{toggle(shown.get(i));return true;});
         body.addView(grid,new LinearLayout.LayoutParams(fill,0,1));
         query.addTextChangedListener(new TextWatcher(){
@@ -269,7 +414,7 @@ public class Desktop extends Activity {
         l.addView(b,fill,dp(40));
     }
     void controls(){
-        LinearLayout body=window("Denetim",420,378);
+        LinearLayout body=window("Denetim",420,520);if(body==null)return;
         ScrollView scroll=new ScrollView(this);body.addView(scroll,fill,fill);
         LinearLayout l=row(true);scroll.addView(l);
         LinearLayout pair=row(false);l.addView(pair,fill,dp(58));
@@ -283,14 +428,28 @@ public class Desktop extends Activity {
         slider(l,"Medya sesi",a.getStreamMaxVolume(3),a.getStreamVolume(3),v->a.setStreamVolume(3,v,0));
         float light=getWindow().getAttributes().screenBrightness;
         slider(l,"Masaüstü parlaklığı",100,light<0?Settings.System.getInt(getContentResolver(),Settings.System.SCREEN_BRIGHTNESS,128)*100/255:Math.round(light*100),v->{
-            for(Window w:new Window[]{getWindow(),dialog.getWindow()}){
+            for(Window w:new Window[]{getWindow()}){
                 WindowManager.LayoutParams p=w.getAttributes();p.screenBrightness=Math.max(.03f,v/100f);w.setAttributes(p);
             }
         });
-        l.addView(action("Duvar kâğıdını değiştir",()->{wallpaper();dialog.dismiss();}),fill,dp(48));
+        l.addView(action("Duvar kâğıdını değiştir",()->{wallpaper();close(body);}),fill,dp(48));
+        l.addView(action("TV / Monitör",this::cast),fill,dp(48));
+        l.addView(action("Aurora güncellemeleri",this::update),fill,dp(48));
+        if(pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)){
+            Switch free=new Switch(this);free.setText("Pencereli açılış iste");free.setTextColor(-1);
+            free.setChecked(prefs.getBoolean("freeform",true));
+            free.setOnCheckedChangeListener((v,on)->prefs.edit().putBoolean("freeform",on).apply());
+            l.addView(free,fill,dp(50));
+        }else l.addView(text("Serbest pencere modu sistemde kapalı",14),fill,dp(40));
         l.addView(action("Varsayılan ana ekranı seç",()->settings(Settings.ACTION_HOME_SETTINGS)),fill,dp(48));
     }
+    public void onBackPressed(){if(!panels.isEmpty())close(panels.get(panelCount()-1));else super.onBackPressed();}
     public boolean dispatchKeyEvent(KeyEvent e){
+        if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0){
+            if(e.getKeyCode()==KeyEvent.KEYCODE_ESCAPE){closeAll();return true;}
+            if(e.isCtrlPressed()&&e.getKeyCode()==KeyEvent.KEYCODE_M){cast();return true;}
+            if(e.isCtrlPressed()&&e.getKeyCode()==KeyEvent.KEYCODE_K){controls();return true;}
+        }
         if(e.getAction()==KeyEvent.ACTION_DOWN&&e.isCtrlPressed()&&e.getKeyCode()==KeyEvent.KEYCODE_SPACE){drawer();return true;}
         return super.dispatchKeyEvent(e);
     }
