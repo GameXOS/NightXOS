@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">NIGHTXOS</string>
+    <string name="app_name">OneOS Switch</string>
     <string name="before_link_summary">可能發生的問題、備份與螢幕鎖定</string>
     <string name="before_experimental_title">OneOS 仍處於實驗階段</string>
     <string name="before_backup_title">請先備份資料</string>

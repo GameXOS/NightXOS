@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
 <!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">NIGHTXOS</string>
+    <string name="app_name">OneOS Switch</string>
     <string name="before_link_summary">Neler bozulabilir, yedekler ve ekran kilidi</string>
     <string name="before_experimental_title">OneOS deneyseldir</string>
     <string name="before_backup_title">Önce yedek alın</string>

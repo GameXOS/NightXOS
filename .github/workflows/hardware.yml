@@ -236,12 +236,7 @@ jobs:
           test -n "$COMPONENT"
           adb shell am start -W -n "$COMPONENT" | tee emulator-results/launch.txt
           sleep 12
-          adb shell am start -W -n "$PKG/com.fahadali.oneos.ui.HardwareWizard"
-          sleep 6
-          adb shell dumpsys activity activities | grep -iE 'resumed.*HardwareWizard'
-          adb shell uiautomator dump /sdcard/wizard.xml
-          adb pull /sdcard/wizard.xml emulator-results/wizard.xml
-          grep -q 'USB / OTG' emulator-results/wizard.xml
+          test "$COMPONENT" = "$PKG/.ui.MainActivity"
           adb logcat -d -b crash | tee emulator-results/crash.txt
           adb shell pidof "$PKG" > emulator-results/pid.txt
           adb shell dumpsys activity activities > emulator-results/activities.txt

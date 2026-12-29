@@ -1,4 +1,4 @@
-"""Bind OneOS to the newly assembled Aurora ARM64 image after readback."""
+"""Bind OneOS to the existing v0.5.79.3 Aurora image."""
 import gzip
 import hashlib
 from pathlib import Path
@@ -17,8 +17,9 @@ def measure(stream):
 size, gz = measure(archive.open("rb"))
 length, raw = measure(gzip.open(archive))
 assert length == 2327068672
-assert (size, gz) == measure(Path("pc17/out/NIGHTXOS-arm64-experimental.img.gz").open("rb"))
-assert (length, raw) == measure(Path("pc17/out/Lineage17.img").open("rb"))
+assert size == 1149144012
+assert gz == "b1cacfc9990daa32ea7b2817837620c6981f081dfa25209be85934fc2f97b344"
+assert raw == "dd1d3e8c8a9907d2d21b1f745efc28543083e2e0f2b25e648eb29688fae119d2"
 old = "f1ce7c1add2dae73c681b29ccb86068864d5f42886bc1c22d249891f3bdf6261"
 def change(file, before, after, count=1):
     text = file.read_text()
@@ -42,8 +43,7 @@ for file in (model,next(src.rglob("ImagesTest.kt"))):
     assert n
     change(file,key,archive.name,n)
 for file in (src/"app/src/full/res").glob("values*/strings.xml"):
-    text=file.read_text().replace('name="app_name">OneOS<','name="app_name">NIGHTXOS A376 + X610<')
-    file.write_text(text)
+    assert 'name="app_name">OneOS Switch<' in file.read_text()
 info = f"{archive.name} {size} {gz}\nraw {length} {raw}\n"
 Path("lineage-pin.txt").write_text(info)
 print(info)
@@ -59,5 +59,5 @@ line = next(s for s in tr.read_text().splitlines() if 'name="image_desc_lineage2
 change(tr,line,'    <string name="image_desc_lineage24_infiniti">NIGHTXOS ARM64 · İndirilen dosyayı seçin. A376 + X610 üzerinde açılış denenmedi.</string>')
 
 app = src/"app/build.gradle.kts"
-change(app, 'versionName = "0.5.79"', 'versionName = "0.5.79.2"')
-change(app, "versionCode = 223", "versionCode = 225")
+change(app, 'versionName = "0.5.79"', 'versionName = "0.5.79.3"')
+change(app, "versionCode = 223", "versionCode = 226")
