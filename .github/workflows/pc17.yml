@@ -60,6 +60,8 @@ jobs:
           set -euo pipefail
           sudo chmod 666 /dev/kvm
           export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
           pkg='system-images;android-37.0;google_apis_playstore;x86_64'
           sdkmanager "emulator" "$pkg"
           echo no | avdmanager create avd -d pixel_6 -n pc17 -k "$pkg"

@@ -7,6 +7,8 @@ $sdk = "$root\cmdline-tools\latest\bin\sdkmanager.bat"
 $avd = "$root\cmdline-tools\latest\bin\avdmanager.bat"
 $pkg = "system-images;android-37.0;google_apis_playstore;x86_64"
 $name = "NightPC17"
+if (!$env:ANDROID_AVD_HOME) { $env:ANDROID_AVD_HOME = "$env:USERPROFILE\.android\avd" }
+New-Item -ItemType Directory -Force -Path $env:ANDROID_AVD_HOME | Out-Null
 if (!(Test-Path $sdk)) { throw "Install Android SDK Command-line Tools (latest) in Android Studio." }
 & $sdk "platform-tools" "emulator" $pkg
 if ($LASTEXITCODE) { throw "Android 17 Play image installation failed." }
