@@ -276,7 +276,8 @@ jobs:
           test "$(cat emulator-results/launchers.txt)" = "$PKG/.ui.MainActivity"
           adb logcat -c
           adb shell input keyevent 82
-          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -p "$PKG" | tee emulator-results/launch.txt
+          COMPONENT=$(cat emulator-results/launchers.txt)
+          adb shell am start -W -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n "$COMPONENT" | tee emulator-results/launch.txt
           sleep 25
           adb logcat -d -b crash | tee emulator-results/crash.txt
           adb shell pidof "$PKG" > emulator-results/pid.txt
