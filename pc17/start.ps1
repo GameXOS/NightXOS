@@ -5,7 +5,7 @@ $adb = "$root\platform-tools\adb.exe"
 $emu = "$root\emulator\emulator.exe"
 $sdk = "$root\cmdline-tools\latest\bin\sdkmanager.bat"
 $avd = "$root\cmdline-tools\latest\bin\avdmanager.bat"
-$pkg = "system-images;android-37;google_apis_playstore;x86_64"
+$pkg = "system-images;android-37.0;google_apis_playstore;x86_64"
 $name = "NightPC17"
 if (!(Test-Path $sdk)) { throw "Install Android SDK Command-line Tools (latest) in Android Studio." }
 & $sdk "platform-tools" "emulator" $pkg
@@ -21,7 +21,7 @@ $h = 2*[Math]::Floor($area.Height*0.42)
 $port = 5566
 if (Get-NetTCPConnection -LocalPort $port,($port+1) -ErrorAction SilentlyContinue) { throw "Emulator port busy" }
 $serial = "emulator-$port"
-$proc = Start-Process $emu -ArgumentList "-avd $name -port $port -no-snapshot -no-skin -skin ${w}x${h}" -PassThru
+$proc = Start-Process $emu -ArgumentList "-avd $name -port $port -no-snapshot -skin ${w}x${h}" -PassThru
 for ($i=0; $i -lt 180; $i++) {
   if ((& $adb -s $serial shell getprop sys.boot_completed 2>$null) -eq "1") { break }
   Start-Sleep 2

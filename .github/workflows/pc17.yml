@@ -42,3 +42,50 @@ jobs:
           path: |
             pc17/out/NIGHTXOS*.gz
             pc17/out/SHA256SUMS
+  display:
+    needs: desktop
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Windows-Android17
+      - shell: pwsh
+        run: |
+          $errors = $null
+          [void][System.Management.Automation.Language.Parser]::ParseFile("$PWD/start.ps1",[ref]$null,[ref]$errors)
+          if ($errors) { throw $errors }
+      - shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          pkg='system-images;android-37.0;google_apis_playstore;x86_64'
+          sdkmanager "emulator" "$pkg"
+          echo no | avdmanager create avd -n pc17 -k "$pkg"
+          emulator -avd pc17 -no-window -no-audio -gpu swiftshader_indirect -no-snapshot -no-boot-anim > emulator.log 2>&1 &
+          timeout 360 adb wait-for-device
+          for i in {1..150}; do
+            if [[ "$(adb shell getprop sys.boot_completed)" = 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed)" = 1
+          adb shell input keyevent 82
+          adb install out/Desktop.apk
+          adb shell wm density 160
+          for size in 1280x720 1920x1080 720x1280; do
+            adb shell wm size "$size"
+            adb shell am start -W -n org.nightxos.desktop/.Desktop
+            sleep 4
+            adb shell dumpsys activity activities > activity.txt
+            grep -iE 'resumed.*org.nightxos.desktop' activity.txt
+            adb exec-out screencap -p > "$size.png"
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screens
+          path: |
+            *.png
+            emulator.log
+            activity.txt
