@@ -1,0 +1,46 @@
+"""Bind the dedicated 0.5.79 build to the verified Night PC17 ARM64 artifact."""
+import gzip
+import hashlib
+from pathlib import Path
+
+src = Path("oneos/app-android")
+archive = Path("guest/NIGHTXOS-arm64-experimental.img.gz")
+def measure(stream):
+    h = hashlib.sha256()
+    size = 0
+    with stream:
+        while chunk := stream.read(1024*1024):
+            h.update(chunk)
+            size += len(chunk)
+    return size, h.hexdigest()
+
+size, gz = measure(archive.open("rb"))
+length, raw = measure(gzip.open(archive))
+assert length == 2327068672
+old = "f1ce7c1add2dae73c681b29ccb86068864d5f42886bc1c22d249891f3bdf6261"
+def change(file, before, after, count=1):
+    text = file.read_text()
+    assert text.count(before) == count, (file, before)
+    file.write_text(text.replace(before, after))
+
+model = next(src.rglob("Images.kt"))
+shell = src/"app/src/full/assets/root/oneos_root.sh"
+assert '"a37 lineage24-infiniti") echo lineage ;;' in shell.read_text()
+for file in (model,shell,src/"packages/patch-sources.json"):
+    change(file, old, raw)
+change(model, "1_076_352_597L", f"{size}L")
+change(model, "20fdf29d8dae4579b28608b7d94b6355cc720964994a4c130d34bb6568354c33", gz)
+change(model, "LineageOS 24, OnePlus 15 build", "LineageOS 24 · NIGHTXOS A376 (local)")
+change(model, "LineageOS 24 (Android 17) from the OnePlus 15. Experimental. Google apps come from One UI.", "NIGHTXOS ARM64 · Local file only · A376 boot untested.")
+change(model, f'rawSha256 = "{raw}",\n        testedOn = "Galaxy Z Fold8 Ultra",', f'rawSha256 = "{raw}",\n        testedOn = null,')
+for file in (model,next(src.rglob("ImagesTest.kt"))):
+    key = "OneOS_LineageOS24_OnePlus15.img.gz"
+    n = file.read_text().count(key)
+    assert n
+    change(file,key,archive.name,n)
+for file in (src/"app/src/full/res").glob("values*/strings.xml"):
+    text=file.read_text().replace('name="app_name">OneOS<','name="app_name">NIGHTXOS A376<')
+    file.write_text(text)
+info = f"{archive.name} {size} {gz}\nraw {length} {raw}\n"
+Path("lineage-pin.txt").write_text(info)
+print(info)
