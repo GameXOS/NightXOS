@@ -50,4 +50,33 @@ class SessionVaultRecoveryTest {
  fun testMissingRecordReturnsNull() {
   assertNull(vault.read())
  }
+
+ @Test
+ fun testClearRemovesSessionAndBackup() {
+  try {
+   vault.save("synthetic-test-session")
+   assertTrue(base.renameTo(File(base.path + ".bak")))
+   vault.clear()
+   assertNull(vault.read())
+   assertFalse(base.exists())
+   assertFalse(File(base.path + ".bak").exists())
+   assertFalse(File(base.path + ".new").exists())
+  } finally {
+   vault.clear()
+  }
+ }
+
+ @Test
+ fun testTamperedCiphertextIsDiscarded() {
+  try {
+   vault.save("synthetic-test-session")
+   val bytes = base.readBytes()
+   bytes[bytes.lastIndex] = (bytes.last().toInt() xor 1).toByte()
+   base.writeBytes(bytes)
+   assertNull(vault.read())
+   assertFalse(base.exists())
+  } finally {
+   vault.clear()
+  }
+ }
 }
