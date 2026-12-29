@@ -26,6 +26,8 @@ jobs:
           pkg='system-images;android-37.0;google_apis_playstore;x86_64'
           sdkmanager "emulator" "$pkg"
           echo no | avdmanager create avd -d pixel_6 -n pc17 -k "$pkg"
+          adb start-server
+          test -s "$HOME/.android/adbkey.pub"
           emulator -avd pc17 -no-window -no-audio -gpu software -memory 4096 -cores 2 -no-snapshot -no-boot-anim > >(tee emulator.log) 2>&1 &
           pid=$!
           for i in {1..90}; do
