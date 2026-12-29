@@ -863,9 +863,9 @@ class ProfilesTest {
         assertEquals(Profiles.F8U, Profiles.resolve(f).profile)
     }
 
-    /** 0.5.06: LineageOS 24 is offered on every phone that offers Infinity-X, right after it, untested; nowhere else. */
+    /** 0.5.06: LineageOS 24 is offered on every phone that offers Infinity-X, right after it, untested. The SM-X610 tablet offers it independently. */
     @Test
-    fun lineageFollowsInfinityXEverywhere() {
+    fun lineageFollowsInfinityXOrUsesTheDedicatedX610TabletChoice() {
         val offerInfinity = Profiles.BUILT_IN.filter { it.choice(Images.ID_INFINITYX) != null }
         assertTrue(offerInfinity.isNotEmpty())
         for (p in Profiles.BUILT_IN) {
@@ -874,6 +874,10 @@ class ProfilesTest {
                 assertEquals(p.id, ids.indexOf(Images.ID_INFINITYX) + 1, ids.indexOf(Images.ID_LINEAGE))
                 // 0.5.15: tested by the team on the Z Fold8 Ultra (the owner's runs).
                 assertEquals(p.id, ImageChoice(Images.ID_LINEAGE, PackageSets.ID_LINEAGE, tested = p.id == Profiles.ID_F8U), p.choice(Images.ID_LINEAGE))
+            } else if (p.id == Profiles.ID_TAB_S9_FE_PLUS) {
+                assertEquals("SM-X610", p.modelPrefix)
+                assertEquals(listOf(Images.ID_OXYGEN17_PAD, Images.ID_LINEAGE, Images.ID_ONEUI95), ids)
+                assertEquals(ImageChoice(Images.ID_LINEAGE, PackageSets.ID_LINEAGE, false), p.choice(Images.ID_LINEAGE))
             } else {
                 assertNull(p.id, p.choice(Images.ID_LINEAGE))
             }

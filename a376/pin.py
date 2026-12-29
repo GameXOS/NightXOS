@@ -1,4 +1,4 @@
-"""Bind the dedicated 0.5.79 build to the verified Night PC17 ARM64 artifact."""
+"""Bind OneOS to the newly assembled Aurora ARM64 image after readback."""
 import gzip
 import hashlib
 from pathlib import Path
