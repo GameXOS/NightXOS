@@ -1,4 +1,4 @@
-# NIGHTXOS Aurora 0.2
+# NIGHTXOS Aurora 0.3
 
 [Deneysel APK](https://raw.githubusercontent.com/GameXOS/NightXOS/nightxos-oneos/aurora/Aurora.apk)
 
@@ -13,3 +13,5 @@ LineageOS oturumunda APK'yı kurun. Ayarlar → Uygulamalar → Varsayılan uygu
 ## Derleme
 
 JDK 21, Android platform 35 ve Build Tools 36.0.0 ile ANDROID_HOME ayarlayıp bash build.sh çalıştırın. out/Desktop.apk yerel test anahtarıyla imzalanır. out/debug.jks dosyasını paylaşmayın. Sürüm yayımlarken versionCode ile version.txt aynı olmalıdır.
+
+İlk açılışta kurulum adımları isteğe bağlıdır. Ctrl + virgül ile NIGHTXOS Ayarları açılır. Canlı ada yalnızca Aurora açıkken çalışır. Sistem imajındaki kaynak katmanı yeni kurulum sihirbazı metinlerini sağlar. [Gizlilik](PRIVACY.md) · [Deneysel sistem paketi](https://github.com/GameXOS/NightXOS/releases/tag/v0.5.79.2)
