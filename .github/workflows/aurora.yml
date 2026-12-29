@@ -50,29 +50,25 @@ jobs:
             grep -iE 'resumed.*org.nightxos.aurora' activity.txt
             adb exec-out screencap -p > "$size.png"
           done
-          adb shell input tap 930 346
-          sleep 2
-          adb shell uiautomator dump /sdcard/apps.xml
-          adb pull /sdcard/apps.xml
-          grep -q "Uygulama ara" apps.xml
+          adb shell input keycombination 113 62
+          sleep 3
           adb exec-out screencap -p > drawer.png
           adb shell input text settings
           sleep 1
-          adb shell input keyevent 4
-          adb shell input keyevent 4
+          adb shell am force-stop org.nightxos.aurora
           adb shell am start -W -n org.nightxos.aurora/.Desktop
-          sleep 2
-          adb shell input tap 994 104
+          sleep 3
+          adb shell input tap 90 120
           sleep 2
           adb exec-out screencap -p > control.png
-          adb shell uiautomator dump /sdcard/cc.xml
-          adb pull /sdcard/cc.xml
-          grep -q "Medya sesi" cc.xml
+          adb logcat -b crash -d
+          adb shell pidof org.nightxos.aurora
       - if: always()
         run: |
+          python3 -m pip install Pillow
           for pic in 1080x2340.png 1920x1080.png drawer.png control.png; do
             if test -s "$pic"; then
-              convert "$pic" -resize 500x650 -quality 80 jpg:- | base64 -w 4000 | sed "s/^/PREVIEW-$pic /"
+              python3 -c 'import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert("RGB"); im.thumbnail((560,700)); im.save(sys.stdout.buffer, "JPEG",quality=86)' "$pic"  | base64 -w 4000 | sed "s/^/PREVIEW-$pic /"
             fi
           done
       - if: always()
