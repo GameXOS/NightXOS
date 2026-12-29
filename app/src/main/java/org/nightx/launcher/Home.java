@@ -18,7 +18,7 @@ public class Home extends Activity {
  void home(){drawer=false;page=0;load();render();} void all(){drawer=true;load();render();}
  void render(){cancelSearch();page=Math.max(-1,Math.min(page,pageCount()));root=new LinearLayout(this);root.setOrientation(1);root.setPadding(dp(16),dp(24),dp(16),dp(16));root.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff183c78,getPreferences(0).getInt("wall",0xff8678c9),0xffe3a5b9,0xff405b9b}));setContentView(root);if(!drawer&&(page==-1||page==pageCount())){renderEdge();return;}TextView title=label(drawer?t("All apps","Tüm uygulamalar"):"NIGHT  /  HOME",14);root.addView(title);if(!drawer)addNightIsland();title.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle("Home layout").setItems(new String[]{t("4 columns","4 sütun"),t("5 columns","5 sütun"),t("Wallpaper colors","Duvar kağıdı renkleri"),t("Add widget","Widget ekle"),t("Remove widget","Widget kaldır"),t("Night UI","Night UI"),t("Widget size","Widget boyutu"),t("Icon style","Simge stili"),t("Night Files","Night Dosyalar"),t("Night Gallery","Night Galeri"),t("Night Music","Night Müzik"),t("Night App Center","Night Uygulama Merkezi"),t("Night Game Space","Night Oyun Alanı"),t("Night Desktop","Night Masaüstü"),"Night OTA","NightX Recovery","Night Setup","Night Performance Center"},(d,i)->{if(i==17){NightPerformanceCenter.open(this);return;}if(i==16){startActivityForResult(new Intent(this,NightSetupActivity.class),950);return;}if(i==15){startActivity(new Intent(this,NightRecoveryActivity.class));return;}if(i==14){startActivity(new Intent(this,NightOtaActivity.class));return;}if(i==13){startActivity(new Intent(this,NightDesktop.class));return;}if(i==12){NightGameSpace.open(this);return;}if(i==11){NightAppCenter.open(this);return;}if(i==10){NightMusic.open(this);return;}if(i==9){NightGallery.open(this);return;}if(i==8){NightFiles.open(this);return;}if(i==7){iconStyle();return;}if(i==6){resizeWidget();return;}if(i==5){NightPanel.show(this);return;}if(i==3){pickWidget();return;}if(i==4){removeWidget();return;}if(i==2){wallpaper();return;}columns=i+4;page=0;getPreferences(0).edit().putInt("columns",columns).apply();render();}).show();return true;});if(!drawer&&page==0){TextClock clock=new TextClock(this);clock.setFormat24Hour("HH:mm");clock.setFormat12Hour("h:mm");clock.setTextColor(-1);clock.setTextSize(42);clock.setGravity(Gravity.CENTER);root.addView(clock);TextClock date=new TextClock(this);date.setFormat12Hour("EEEE, d MMMM");date.setFormat24Hour("EEEE, d MMMM");date.setTextColor(0xffddd9f5);date.setGravity(Gravity.CENTER);root.addView(date);showWidget();TextView searchHome=label(t("⌕   Search apps","⌕   Uygulama ara"),15);searchHome.setBackground(glass(0x334f527e,24));LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(44));sp.setMargins(0,dp(14),0,dp(12));root.addView(searchHome,sp);searchHome.setOnClickListener(v->all());}else if(drawer){EditText search=new EditText(this);search.setSingleLine(true);search.setHint(t("Search apps","Uygulama ara"));search.setTextColor(-1);search.setHintTextColor(0xffccccdd);root.addView(search);search.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int f){} public void onTextChanged(CharSequence s,int a,int b,int c){cancelSearch();String query=s.toString();pendingSearch=()->{pendingSearch=null;if(drawer&&!isFinishing())fill(query);};searchHandler.postDelayed(pendingSearch,120);}public void afterTextChanged(Editable e){}});}
  ScrollView scroll=new ScrollView(this);grid=new GridLayout(this);grid.setColumnCount(columns);scroll.addView(grid);root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));fill("");if(!drawer){TextView dots=label("‹   "+(page+1)+" / "+pageCount()+"   ›",13);root.addView(dots);dots.setOnClickListener(v->nextPage(1));addDock();}TextView dock=label(drawer?t("⌄  Home","⌄  Ana ekran"):t("⌃  All apps","⌃  Tüm uygulamalar"),14);dock.setBackground(glass(0x553f426e,28));root.addView(dock,new LinearLayout.LayoutParams(-1,dp(40)));dock.setOnClickListener(v->{if(drawer)home();else all();});}
- @Override protected void onDestroy(){stopNightMusic();cancelSearch();iconCache.evictAll();super.onDestroy();}
+ @Override protected void onDestroy(){clearPageVelocity();stopNightMusic();cancelSearch();iconCache.evictAll();super.onDestroy();}
  android.media.MediaPlayer nightMusicPlayer;
  void stopNightMusic(){android.media.MediaPlayer p=nightMusicPlayer;nightMusicPlayer=null;if(p!=null)p.release();}
  void addNightIsland(){
@@ -145,17 +145,21 @@ public class Home extends Activity {
   apps.add(to,apps.remove(from));ArrayList<String> order=new ArrayList<>();for(ResolveInfo a:apps)order.add(component(a));
   getPreferences(0).edit().putString("home_order",String.join("|",order)).apply();
  }
+ VelocityTracker pageVelocity;
+ void clearPageVelocity(){if(pageVelocity!=null){pageVelocity.recycle();pageVelocity=null;}}
  boolean pagingGesture=false;
  float pagingOriginX=0;
  boolean gridGestureEligible=false;
  public boolean dispatchTouchEvent(MotionEvent e){
   int action=e.getActionMasked();
   if(action==MotionEvent.ACTION_DOWN){
+   clearPageVelocity();pageVelocity=VelocityTracker.obtain();
    startX=e.getX();startY=e.getY();pagingGesture=false;
    android.graphics.Rect bounds=new android.graphics.Rect();
    gridGestureEligible=!drawer&&grid!=null&&grid.getGlobalVisibleRect(bounds)&&bounds.contains((int)e.getRawX(),(int)e.getRawY());
    if(grid!=null&&gridGestureEligible){grid.animate().cancel();pagingOriginX=grid.getTranslationX();}else pagingOriginX=0;
   }
+  if(pageVelocity!=null)pageVelocity.addMovement(e);
   float dx=e.getX()-startX,dy=e.getY()-startY;
   if(action==MotionEvent.ACTION_MOVE&&gridGestureEligible&&e.getPointerCount()==1){
    int slop=ViewConfiguration.get(this).getScaledTouchSlop();
@@ -169,13 +173,19 @@ public class Home extends Activity {
   }
   if(pagingGesture&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){
    pagingGesture=false;gridGestureEligible=false;
-   int delta=dx<0?1:-1;
-   if(action==MotionEvent.ACTION_UP&&Math.abs(dx)>Math.max(dp(56),grid.getWidth()*.25f)&&page+delta>=-1&&page+delta<=pageCount()){
+   float velocity=0f;
+   if(pageVelocity!=null){pageVelocity.computeCurrentVelocity(1000,ViewConfiguration.get(this).getScaledMaximumFlingVelocity());velocity=pageVelocity.getXVelocity();}
+   float displacement=grid.getTranslationX();
+   boolean fling=Math.abs(velocity)>=Math.max(dp(400),ViewConfiguration.get(this).getScaledMinimumFlingVelocity())&&Math.abs(dx)>ViewConfiguration.get(this).getScaledTouchSlop()&&Math.signum(velocity)==Math.signum(dx);
+   clearPageVelocity();
+   int delta=(fling?velocity:displacement)<0?1:-1;
+   if(action==MotionEvent.ACTION_UP&&(fling||Math.abs(displacement)>Math.max(dp(56),grid.getWidth()*.25f))&&page+delta>=-1&&page+delta<=pageCount()){
     final GridLayout outgoing=grid;
     outgoing.animate().translationX(delta>0?-outgoing.getWidth():outgoing.getWidth()).setDuration(150).withEndAction(()->{if(grid==outgoing&&!isFinishing())nextPage(delta);}).start();
    }else grid.animate().translationX(0).setDuration(180).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();
    return true;
   }
+  if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)clearPageVelocity();
   if(gridGestureEligible&&Math.abs(pagingOriginX)>1f&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){gridGestureEligible=false;grid.animate().translationX(0).setDuration(180).start();}
   if(action==MotionEvent.ACTION_UP&&dy>dp(65)&&startY<dp(110)&&startX>root.getWidth()*.65f&&!drawer){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();NightPanel.show(this);return true;}
   if(action==MotionEvent.ACTION_UP&&startY-e.getY()>dp(110)&&!drawer){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();all();return true;}
