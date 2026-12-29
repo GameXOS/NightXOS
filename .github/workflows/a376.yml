@@ -2,7 +2,7 @@ name: NIGHTXOS A376 + X610 OneOS 0.5.79
 on:
   push:
     branches: [nightxos-oneos]
-    paths: [a376/**, .github/workflows/a376.yml]
+    paths: ['a376/pack.sh', 'a376/pin.py', '.github/workflows/a376.yml']
   workflow_dispatch:
 permissions:
   actions: read
@@ -35,20 +35,16 @@ jobs:
             a376
             oneos
             aurora
+            pc17
+            guest-images/OneOS_LineageOS24_OnePlus15
           persist-credentials: false
-      - name: Verify exact PC17 ARM64 build
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/artifacts/18153632096/zip" > guest.zip
-          echo "0fb31226770dda1d528e6b75fbec893b7a6eacf4191d4bfa1c03296055b6d122  guest.zip" | sha256sum -c -
-          unzip -q guest.zip -d guest
       - name: Check vendored OneOS version and SM-X610 route
         run: |
           grep -F 'versionName = "0.5.79"' oneos/app-android/app/build.gradle.kts
           grep -F '"tab-s9-fe-plus lineage24-infiniti") echo lineage ;;' oneos/app-android/app/src/full/assets/root/oneos_root.sh
           sh -n oneos/app-android/app/src/full/assets/root/oneos_root.sh
-      - run: python3 a376/pin.py
+      - name: Embed Aurora into verified LineageOS and bind its hashes
+        run: bash a376/pack.sh
       - uses: actions/upload-artifact@v4
         with:
           name: Lineage-pins
@@ -229,6 +225,34 @@ jobs:
         with:
           name: NIGHTXOS-A376-X610-0579
           path: output/
+      - name: Sign experimental app and prepare release
+        env:
+          KEYSTORE: ${{ secrets.NIGHTX_APK_KEYSTORE_BASE64 }}
+          KS_PASS: ${{ secrets.NIGHTX_APK_KEYSTORE_PASSWORD }}
+          KEY_PASS: ${{ secrets.NIGHTX_APK_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          mkdir dist
+          APK=dist/OneOS-0.5.79.1.apk
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
+          if [[ -n "$KEYSTORE" && -n "$KS_PASS" && -n "$KEY_PASS" ]]; then
+            umask 077
+            trap 'rm -f "$RUNNER_TEMP/nightx.jks"' EXIT
+            printf '%s' "$KEYSTORE" | base64 -d > "$RUNNER_TEMP/nightx.jks"
+            "$signer" sign --ks "$RUNNER_TEMP/nightx.jks" --ks-key-alias nightxos --ks-pass env:KS_PASS --key-pass env:KEY_PASS --v4-signing-enabled false --out "$APK" output/app-full-debug.apk
+            echo "Persistent certificate"
+          else
+            cp output/app-full-debug.apk "$APK"
+            echo "Experimental CI debug certificate"
+            echo "Bu deneme sürümünde geçici test imzası kullanıldı. Yeni APK aynı imzayı taşımadıkça yerinde güncelleme yapılamaz." >> a376/X610.md
+          fi
+          "$signer" verify --print-certs "$APK"
+          "$signer" verify --print-certs aurora/Aurora.apk
+          cp aurora/Aurora.apk oneos/NOTICE oneos/LICENSE a376/X610.md lineage-pin.txt dist/
+          ln guest/*.img.gz dist/
+          python3 a376/metadata.py
+          cat dist/update.json
+          (cd dist && sha256sum *.apk *.img.gz update.json > SHA256SUMS && sha256sum -c SHA256SUMS)
       - name: Enable emulator KVM access
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -242,11 +266,8 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          APK=$(find oneos/app-android/app/build/outputs/apk/full/debug -name '*.apk' -print -quit)
+          APK=dist/OneOS-0.5.79.1.apk
           test -s "$APK"
-          if [[ '${{ inputs.release_candidate }}' == 'true' ]]; then
-            APK=$(find release-output -name '*.apk' -print -quit)
-          fi
           PKG=$(apkanalyzer manifest application-id "$APK")
           trap 'adb logcat -d -v threadtime > emulator-results/logcat.txt; adb shell dumpsys activity activities > emulator-results/activities.txt; adb exec-out screencap -p > emulator-results/screenshot.png' EXIT
           adb install "$APK" | tee emulator-results/install.txt
@@ -277,3 +298,31 @@ jobs:
           name: NightXOS-emulator-launch-diagnostics
           path: emulator-results/
           if-no-files-found: warn
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aurora-paired-release
+          path: dist/
+          compression-level: 0
+          retention-days: 5
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/nightxos-oneos' && github.repository == 'GameXOS/NightXOS'
+    permissions:
+      actions: read
+      contents: write
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: Aurora-paired-release
+          path: dist
+      - name: Publish paired experimental OneOS files
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum -c SHA256SUMS
+          gh release create v0.5.79.1 --prerelease --draft --target "$GITHUB_SHA" --title 'NIGHTXOS Aurora · LineageOS 24 · SM-X610 + SM-A376 · Experimental' --notes-file X610.md *.apk *.img.gz update.json lineage-pin.txt SHA256SUMS NOTICE LICENSE
+          gh release edit v0.5.79.1 --draft=false --prerelease
