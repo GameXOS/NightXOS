@@ -44,7 +44,7 @@ jobs:
           adb shell input keyevent 82
           adb install aurora/Aurora.apk
           adb shell wm density 320
-          for size in 1920x1080 720x1280 1080x2340; do
+          for size in 2560x1600 1600x2560 1920x1080 720x1280 1080x2340; do
             adb shell wm size "$size"
             adb shell am start -W -n org.nightxos.aurora/.Desktop
             sleep 4
@@ -81,7 +81,7 @@ jobs:
       - if: always()
         run: |
           python3 -m pip install Pillow
-          for pic in 1080x2340.png 1920x1080.png drawer.png control.png cast.png windows.png; do
+          for pic in 2560x1600.png 1600x2560.png 1080x2340.png 1920x1080.png drawer.png control.png cast.png windows.png; do
             if test -s "$pic"; then
               python3 -c 'import sys; from PIL import Image; im=Image.open(sys.argv[1]).convert("RGB"); im.thumbnail((560,700)); im.save(sys.stdout.buffer, "JPEG",quality=86)' "$pic"  | base64 -w 4000 | sed "s/^/PREVIEW-$pic /"
             fi
