@@ -1,0 +1,85 @@
+name: Aurora Android 17
+on:
+  push:
+    branches: [nightxos-oneos]
+    paths: ['aurora/**', '.github/workflows/aurora.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  desktop:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Aurora-APK
+          path: aurora/Aurora.apk
+      - shell: bash
+        run: |
+          set -euo pipefail
+          sudo chmod 666 /dev/kvm
+          export PATH="$ANDROID_HOME/cmdline-tools/latest/bin:$ANDROID_HOME/emulator:$ANDROID_HOME/platform-tools:$PATH"
+          export ANDROID_AVD_HOME="$HOME/.android/avd"
+          mkdir -p "$ANDROID_AVD_HOME"
+          pkg='system-images;android-37.0;google_apis_playstore;x86_64'
+          sdkmanager "emulator" "$pkg"
+          echo no | avdmanager create avd -d pixel_6 -n pc17 -k "$pkg"
+          emulator -avd pc17 -no-window -no-audio -gpu software -memory 4096 -cores 2 -no-snapshot -no-boot-anim > >(tee emulator.log) 2>&1 &
+          pid=$!
+          for i in {1..90}; do
+            kill -0 "$pid" || exit 1
+            if adb get-state 2>/dev/null | grep -q device; then break; fi
+            sleep 2
+          done
+          adb get-state
+          for i in {1..150}; do
+            if [[ "$(adb shell getprop sys.boot_completed)" = 1 ]]; then break; fi
+            sleep 2
+          done
+          test "$(adb shell getprop sys.boot_completed)" = 1
+          adb shell input keyevent 82
+          adb install aurora/Aurora.apk
+          adb shell wm density 320
+          for size in 1920x1080 720x1280 1080x2340; do
+            adb shell wm size "$size"
+            adb shell am start -W -n org.nightxos.aurora/.Desktop
+            sleep 4
+            adb shell dumpsys activity activities > activity.txt
+            grep -iE 'resumed.*org.nightxos.aurora' activity.txt
+            adb exec-out screencap -p > "$size.png"
+          done
+          adb shell input tap 930 346
+          sleep 2
+          adb shell uiautomator dump /sdcard/apps.xml
+          adb pull /sdcard/apps.xml
+          grep -q "Uygulama ara" apps.xml
+          adb exec-out screencap -p > drawer.png
+          adb shell input text settings
+          sleep 1
+          adb shell input keyevent 4
+          adb shell input keyevent 4
+          adb shell am start -W -n org.nightxos.aurora/.Desktop
+          sleep 2
+          adb shell input tap 994 104
+          sleep 2
+          adb exec-out screencap -p > control.png
+          adb shell uiautomator dump /sdcard/cc.xml
+          adb pull /sdcard/cc.xml
+          grep -q "Medya sesi" cc.xml
+      - if: always()
+        run: |
+          for pic in 1080x2340.png 1920x1080.png drawer.png control.png; do
+            if test -s "$pic"; then
+              convert "$pic" -resize 500x650 -quality 80 jpg:- | base64 -w 4000 | sed "s/^/PREVIEW-$pic /"
+            fi
+          done
+      - if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: Screens
+          path: |
+            *.png
+            emulator.log
+            activity.txt
