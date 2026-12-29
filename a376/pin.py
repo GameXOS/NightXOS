@@ -17,6 +17,8 @@ def measure(stream):
 size, gz = measure(archive.open("rb"))
 length, raw = measure(gzip.open(archive))
 assert length == 2327068672
+assert (size,gz) == (1149155946, "3534f684809873c502110342f2f6d7ffad34481c128728d1b171a97ae3aa8f74")
+assert raw == "3369665d4bf1c8379debef963c718acf73fc905a1c59db8b84b6dd24e990fe5e"
 old = "f1ce7c1add2dae73c681b29ccb86068864d5f42886bc1c22d249891f3bdf6261"
 def change(file, before, after, count=1):
     text = file.read_text()
@@ -44,3 +46,13 @@ for file in (src/"app/src/full/res").glob("values*/strings.xml"):
 info = f"{archive.name} {size} {gz}\nraw {length} {raw}\n"
 Path("lineage-pin.txt").write_text(info)
 print(info)
+doc = Path("oneos/docs/devices.json")
+label = "LineageOS 24, OnePlus 15 build"
+change(doc,label,"LineageOS 24 · NIGHTXOS A376 (local)",doc.read_text().count(label))
+res = src/"app/src/main/res"
+change(res/"values/strings_model.xml",
+       "LineageOS 24 (Android 17) from the OnePlus 15. Experimental. Google apps come from One UI.",
+       "NIGHTXOS ARM64 · Local file only · A376 boot untested.")
+tr = res/"values-tr/strings_model.xml"
+line = next(s for s in tr.read_text().splitlines() if 'name="image_desc_lineage24_infiniti"' in s)
+change(tr,line,'    <string name="image_desc_lineage24_infiniti">NIGHTXOS ARM64 · İndirilen dosyayı seçin. A376 üzerinde açılış denenmedi.</string>')
