@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS</string>
+    <string name="app_name">NIGHTXOS</string>
     <string name="before_link_summary">Риски, резервное копирование и блокировка экрана</string>
     <string name="before_experimental_title">OneOS — экспериментальный проект</string>
     <string name="before_backup_title">Сначала создайте резервную копию</string>

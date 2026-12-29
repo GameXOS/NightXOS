@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_EvolutionX17_RedmiNote13Pro.img.gz",
+  "sha256": "1eb2c32d932f4c0fbbee8624dcb02251aaa689a5e32c924eadea0d17a2beeb9f",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_EvolutionX17_RedmiNote13Pro.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_EvolutionX17_RedmiNote13Pro.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 6170165248,
+  "raw_sha256": "1e6b04abd7bfcc6b5bc56171cc17f5f98f70db016f96eaa7118060ece3b8845b"
+}

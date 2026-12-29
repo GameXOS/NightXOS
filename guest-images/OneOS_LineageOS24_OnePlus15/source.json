@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_LineageOS24_OnePlus15.img.gz",
+  "sha256": "20fdf29d8dae4579b28608b7d94b6355cc720964994a4c130d34bb6568354c33",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_LineageOS24_OnePlus15.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_LineageOS24_OnePlus15.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 2327068672,
+  "raw_sha256": "f1ce7c1add2dae73c681b29ccb86068864d5f42886bc1c22d249891f3bdf6261"
+}

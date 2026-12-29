@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS Probe</string>
+    <string name="app_name">NIGHTXOS Probe</string>
     <string name="before_link_summary">Сбор данных, root-доступ и передача результатов</string>
     <string name="before_probe_reads_title">OneOS Probe только читает данные</string>
     <string name="before_probe_reads_summary">Приложение выполняет тест с правами root в режиме чтения и собирает результаты в ZIP-архив для команды OneOS. На телефоне ничего не меняется: файлы не записываются, настройки и свойства системы не изменяются, прошивка и переключение не выполняются.</string>

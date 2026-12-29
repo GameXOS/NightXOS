@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS Probe</string>
+    <string name="app_name">NIGHTXOS Probe</string>
     <string name="before_link_summary">Testlerin okudukları, root ve paylaşılanlar</string>
     <string name="before_probe_reads_title">OneOS Probe yalnızca okur</string>
     <string name="before_probe_reads_summary">Salt okunur testleri root olarak çalıştırır ve bulduklarını OneOS ekibi için bir zip dosyasında paketler. Telefonda hiçbir şey değişmez: root herhangi bir dosya yazmaz, ayar veya özellik değiştirmez; hiçbir şey flashlanmaz veya geçiş yapılmaz.</string>

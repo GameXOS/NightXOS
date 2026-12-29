@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_Pixel9ProXL_Full_S25U.img.gz",
+  "sha256": "b49a3f8e8825241083d564c6e49118e59049f5bc887443e19411909e6d770266",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel9ProXL_Full_S25U.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel9ProXL_Full_S25U.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 5837496320,
+  "raw_sha256": "2ef2dfe164dc6cac44c574696da474e71a01d9a769eda9c1a265d018c1d45a5c"
+}

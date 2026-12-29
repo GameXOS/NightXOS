@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_HelloUI17_Signature27.img.gz",
+  "sha256": "69090d54bba7a020ba37599e1a56b3b120ff31b049bf4c19ba8b4ac89c86e8ba",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_HelloUI17_Signature27.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_HelloUI17_Signature27.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 17787023360,
+  "raw_sha256": "678135b00a9e708f9e688b1358214d486cad0466dfa094c236669a496e785416"
+}

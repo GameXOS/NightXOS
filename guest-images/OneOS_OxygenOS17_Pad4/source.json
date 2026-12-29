@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_OxygenOS17_Pad4.img.gz",
+  "sha256": "015852af3c161867f764b47a18008de1d581681e300fac8f358a4e4ed8717183",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OxygenOS17_Pad4.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OxygenOS17_Pad4.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 11920068608,
+  "raw_sha256": "3fd6ea6021333e942c985067e8d2fdf4ce6f28494cdfb182b07a76b07233c81c"
+}

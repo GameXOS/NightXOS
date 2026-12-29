@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_PixelOS17_POCOF7.img.gz",
+  "sha256": "4362ae40bb217d9a51934d5e48f6678d460c0152327f74db654f3c4f9930f7ca",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_PixelOS17_POCOF7.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_PixelOS17_POCOF7.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 5046312960,
+  "raw_sha256": "7913053cc74036ad5df18d188c4b47411856e4ea1b2b94389ce567f15489cdf3"
+}

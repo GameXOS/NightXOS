@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz",
+  "sha256": "745e43c2d116c4277af06b65c5d8fbaefec11731dcc23f0c067631fce04554a3",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_HyperOS_Xiaomi18Fold_ZFold8.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 7749939200,
+  "raw_sha256": "269309b8869d4de41c5c852d230b4b7075b8ff733d9244f4fb868ec7109baeac"
+}

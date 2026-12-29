@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_Android18_GSI_DP21.img.gz",
+  "sha256": "9bb2391ff46e16ac10b4579782966c66d339a1584c3e282ac8d104defcacf532",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Android18_GSI_DP21.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Android18_GSI_DP21.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 4274835456,
+  "raw_sha256": "276649ea4a7af0c2dc8bf540dc5c59eb130592601ae244eda170a5b4fdcbfa22"
+}

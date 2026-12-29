@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_Pixel7_Android18_DP21.img.gz",
+  "sha256": "ee241b04ddaf599c4a4f0458279fd810d87d129377bc33a0019896ac2cdba95e",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel7_Android18_DP21.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel7_Android18_DP21.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 6322204672,
+  "raw_sha256": "8c3185baffaba2844286de8d9c8a1aaf5d7da3685b48abfb3a4bc866d68bc0e1"
+}

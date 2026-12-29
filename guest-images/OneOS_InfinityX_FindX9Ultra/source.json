@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_InfinityX_FindX9Ultra.img.gz",
+  "sha256": "608bb8602dcc0c85fc80127a2f9713a695508438b8c2d31eef3df25d23109bb5",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_InfinityX_FindX9Ultra.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_InfinityX_FindX9Ultra.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 6677426176,
+  "raw_sha256": "899ce57a069959b6463263074f35e5aadadeb7bb46f0c0a756d2ba64168545e2"
+}

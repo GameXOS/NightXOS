@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_Pixel11Fold_Full_ZFold8.img.gz",
+  "sha256": "8fbe950c47629c439af0807fc6bbb2afa29308c65c215849bcfa7a01f6b9290d",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel11Fold_Full_ZFold8.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel11Fold_Full_ZFold8.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 6559223808,
+  "raw_sha256": "8b303c37916288545b3b4a317c368d89680b5c3ce09873dc764381ddd0e32830"
+}

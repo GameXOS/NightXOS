@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS Probe</string>
+    <string name="app_name">NIGHTXOS Probe</string>
     <string name="before_link_summary">测试读取内容、Root 权限与分享说明</string>
     <string name="before_probe_reads_title">OneOS Probe 仅执行只读操作</string>
     <string name="before_probe_reads_summary">以 Root 权限运行只读测试，并将结果打包为 ZIP 文件提供给 OneOS 团队。不会修改手机上的任何内容：Root 不写入文件、不修改任何设置或属性，也不刷写分区或切换系统。</string>

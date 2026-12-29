@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_NothingOS5_Metroid.img.gz",
+  "sha256": "3026923ea476e998fd1ae828f441937106ffbe8fbaf613a316bce444998997bd",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_NothingOS5_Metroid.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_NothingOS5_Metroid.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 6067867648,
+  "raw_sha256": "484f0e3a3dd2929f37b3201a57ceaf56aeca98b049a6a1f58558a2139f8a0b7b"
+}

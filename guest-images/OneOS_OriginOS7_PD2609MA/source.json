@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_OriginOS7_PD2609MA.img.gz",
+  "sha256": "f55cf849b1c0510d633595bc7d74946c650da628d110a370684e390c8fdb61ad",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OriginOS7_PD2609MA.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OriginOS7_PD2609MA.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 15998222336,
+  "raw_sha256": "9eab3c6de0938a8f31a96be0bfdc9d2c511198aa40704e0206bd633becfdd8ee"
+}

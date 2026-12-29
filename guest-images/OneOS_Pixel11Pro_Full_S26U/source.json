@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_Pixel11Pro_Full_S26U.img.gz",
+  "sha256": "ee9b6005a086627220841618ea2edaa278c4e153460f7f947fc7fc9dea8d727c",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_Pixel11Pro_Full_S26U.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_Pixel11Pro_Full_S26U.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 6529871872,
+  "raw_sha256": "ac661a520263fa73a2b9996f19763350457b1558863d1dc15326a365ce1784c6"
+}

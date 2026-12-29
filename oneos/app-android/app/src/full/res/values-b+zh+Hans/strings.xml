@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS</string>
+    <string name="app_name">NIGHTXOS</string>
     <string name="before_link_summary">潜在风险、数据备份与屏幕锁定</string>
     <string name="before_experimental_title">OneOS 仍处于实验阶段</string>
     <string name="before_backup_title">请先备份数据</string>

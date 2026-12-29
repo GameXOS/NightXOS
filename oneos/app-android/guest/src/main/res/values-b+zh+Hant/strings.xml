@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS</string>
+    <string name="app_name">NIGHTXOS</string>
     <string name="title_in">您目前位於 %1$s</string>
     <string name="title_in_other">您目前位於另一套系統</string>
     <string name="body">透過 OneOS 啟動。One UI 維持不變，隨時等您返回。</string>

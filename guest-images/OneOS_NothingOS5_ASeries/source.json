@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_NothingOS5_ASeries.img.gz",
+  "sha256": "c64cddcff3c56c21a26c6fdb7350fddaa32b1a9c8b4edebdb713b20f52dce9fe",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_NothingOS5_ASeries.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_NothingOS5_ASeries.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 5972463616,
+  "raw_sha256": "d21ded7b8b36b9cd8896e8159e7c274ae160f08de0f270eb17c14c63e66f6de6"
+}

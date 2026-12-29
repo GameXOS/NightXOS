@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_OxygenOS16_CPH2745.img.gz",
+  "sha256": "21e9b1fe37adb0ce4820610f017cdcce6373457c435aa242262b2e4ed214c5f0",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OxygenOS16_CPH2745.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OxygenOS16_CPH2745.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 12273344512,
+  "raw_sha256": "dafbb026f97692b7d59b8f4ae2f46773e88e0d5bf0e1fee46b3636ff56b06e90"
+}

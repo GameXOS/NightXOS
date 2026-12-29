@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_ColorOS17_FindN6_Global.img.gz",
+  "sha256": "b3061160ab3fdb37cd491e94c05e41238898320c1a5efb016debabc20991f3ee",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_ColorOS17_FindN6_Global.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_ColorOS17_FindN6_Global.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 14829686784,
+  "raw_sha256": "eec6c10581657b17f3164d6f964c749b351c4a7ec07233840da5f6a0ce28a47c"
+}

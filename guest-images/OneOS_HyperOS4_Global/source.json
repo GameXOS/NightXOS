@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_HyperOS4_Global.img.gz",
+  "sha256": "c9dbf413b8d4cd14387b2cac68b6d5a62a160c920f7b63dc55f07216828258b7",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_HyperOS4_Global.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_HyperOS4_Global.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 10482176000,
+  "raw_sha256": "29083fa42c8144637066015d9648f9c927ddf761eefdf78989024e88f13e1721"
+}

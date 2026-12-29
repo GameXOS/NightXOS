@@ -1,0 +1,9 @@
+{
+  "file": "OneOS_OneUI9.5b2_S26Ultra.img.gz",
+  "sha256": "5685da06cd728a086d6c9e663d06bc7e567d8a5d6b9410b08f556610773f46bb",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_OneUI9.5b2_S26Ultra.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_OneUI9.5b2_S26Ultra.img.gz/download"
+  ],
+  "listed": false
+}

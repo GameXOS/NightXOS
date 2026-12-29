@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS Probe</string>
+    <string name="app_name">NIGHTXOS Probe</string>
     <string name="before_link_summary">測試讀取的內容、Root 權限與分享範圍</string>
     <string name="before_probe_reads_title">OneOS Probe 僅執行唯讀檢查</string>
     <string name="before_probe_reads_summary">OneOS Probe 會以 Root 權限執行唯讀測試，並將結果打包成 ZIP 檔提供給 OneOS 團隊。手機上的任何項目都不會被變更：Root 不會寫入任何檔案、不會修改任何設定或屬性，也不會刷寫檔案或切換系統。</string>

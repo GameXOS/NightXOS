@@ -1,3 +1,15 @@
+# NIGHTXOS · OneOS tabanlı deneysel dal
+
+Bu bağımsız dal NightXOS e36481c kaynakları ile [OneOS 9c8fb94](https://github.com/fahadalijaved/OneOS/tree/9c8fb943bc66fb1c1ef8a6d5259b36e3eb9dec09) ağacını içerir. OneOS lisansı ve atıfları oneos/ içinde korunmuştur. Ana uygulama, Probe ve misafir uygulamasının görünen adı NIGHTXOS olarak değişti. Paket kimlikleri aynı olduğundan farklı imzalı OneOS kurulumuyla çakışabilir. Profil ve güvenlik kontrolleri, sistem düzenleri ve imajlar değişmedi. NightXOS uygulamaları misafir imajlarına henüz entegre edilmedi. Bu daldan açılış doğrulanmadı.
+
+- [Derleme ve bağımlılıklar](oneos/app-android/README.md) · [Cihaz ve imaj eşleşmeleri](oneos/docs/download-images.md)
+- [İmaj kataloğu](guest-images/) içinde 23 kaynak kaydı bulunur. listed alanı güncel rehberdeki 20 imajı belirtir. Arşiv kayıtları cihaz desteği anlamına gelmez.
+- Linux üzerinde Python 3.11+, curl ve e2fsprogs ile normal kullanıcı olarak çalıştırın. Büyük bir diskte proje kökünden `python3 guest-images/extract.py OneOS_LineageOS24_OnePlus15` komutu tek bir imajı işler. Tümü için klasör adının yerine `all` kullanılır. Sıkıştırılmış arşiv, ham imaj ve dosyalar ayrı tutulur. Yalnız Hugging Face arşivleri 102,5 GB tutar.
+- Araç SHA-256 denetimi yapar ve ext dosya sistemini debugfs ile okur. root/ yalnızca inceleme içindir. Android sahipliği, SELinux etiketleri ve özel dosyalar korunmayabilir. Yeniden paketlemek için kullanmayın. Ham dosyalar Git kapsamı dışındadır.
+- [LineageOS inceleme kaydı](guest-images/OneOS_LineageOS24_OnePlus15/inspection.json) ve [dosya listesi](guest-images/OneOS_LineageOS24_OnePlus15/files.sha256) gerçek çıkarma işleminden üretildi. Diğer 22 klasörde yalnızca kaynak bilgileri var.
+
+## Ana daldan aktarılan proje açıklaması
+
 # NightXOS
 
 ## 1.0 Experimental candidate

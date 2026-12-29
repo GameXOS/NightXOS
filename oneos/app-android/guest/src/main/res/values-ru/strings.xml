@@ -1,6 +1,7 @@
 <?xml version='1.0' encoding='UTF-8'?>
+<!-- NIGHTXOS modified the display name. -->
 <resources>
-    <string name="app_name">OneOS</string>
+    <string name="app_name">NIGHTXOS</string>
     <string name="title_in">Вы в %1$s</string>
     <string name="title_in_other">Вы в другой системе</string>
     <string name="body">через OneOS. OneUI ждёт вас без изменений.</string>

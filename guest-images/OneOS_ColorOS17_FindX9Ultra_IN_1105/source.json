@@ -1,0 +1,11 @@
+{
+  "file": "OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz",
+  "sha256": "43eeb00bcb7105c406d5fe299259fb8e84568c6631e6c8d763bb3ff23b1d0d20",
+  "urls": [
+    "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/images/OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz",
+    "https://sourceforge.net/projects/oneos-mirror/files/images/OneOS_ColorOS17_FindX9Ultra_IN_1105.img.gz/download"
+  ],
+  "listed": true,
+  "raw_size": 14782214144,
+  "raw_sha256": "6c089f2d043d60f34b40dd58ad44f88621163163c1664121753311a115da8d7c"
+}
