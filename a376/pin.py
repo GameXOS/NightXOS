@@ -59,5 +59,5 @@ line = next(s for s in tr.read_text().splitlines() if 'name="image_desc_lineage2
 change(tr,line,'    <string name="image_desc_lineage24_infiniti">NIGHTXOS ARM64 · İndirilen dosyayı seçin. A376 + X610 üzerinde açılış denenmedi.</string>')
 
 app = src/"app/build.gradle.kts"
-change(app, 'versionName = "0.5.79"', 'versionName = "0.5.79.1"')
-change(app, "versionCode = 223", "versionCode = 224")
+change(app, 'versionName = "0.5.79"', 'versionName = "0.5.79.2"')
+change(app, "versionCode = 223", "versionCode = 225")

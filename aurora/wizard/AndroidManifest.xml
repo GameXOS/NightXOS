@@ -1,0 +1,5 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="org.nightxos.setup.brand">
+  <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37"/>
+  <overlay android:targetPackage="org.lineageos.setupwizard" android:isStatic="true" android:priority="99"/>
+  <application android:hasCode="false"/>
+</manifest>

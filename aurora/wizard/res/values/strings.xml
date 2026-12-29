@@ -1,0 +1,5 @@
+<resources>
+    <string name="os_name">NIGHTXOS</string>
+    <string name="setup_services">NIGHTXOS · System features</string>
+    <string name="services_privacy_policy_uri">https://github.com/GameXOS/NightXOS/blob/nightxos-oneos/aurora/PRIVACY.md</string>
+</resources>

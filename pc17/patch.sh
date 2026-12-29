@@ -17,7 +17,14 @@ printf 'u:object_r:system_file:s0\0' >out/context
  echo "write bootanimation.zip $media"
  echo "mkdir $app"
  echo "write out/Desktop.apk $app/Desktop.apk"
- for file in "$media" "$app" "$app/Desktop.apk"; do
+ files=("$media" "$app" "$app/Desktop.apk")
+ if [[ -s out/NightSetup.apk ]]; then
+   overlay=/system/product/overlay/NightSetup.apk
+   echo "write out/NightSetup.apk $overlay"
+   echo "dump $overlay out/overlay-check.apk"
+   files+=("$overlay")
+ fi
+ for file in "${files[@]}"; do
    echo "ea_set -f out/context $file security.selinux"
    echo "set_inode_field $file uid 0"
    echo "set_inode_field $file gid 0"
@@ -31,6 +38,7 @@ printf 'u:object_r:system_file:s0\0' >out/context
 debugfs -w -f out/changes "$img"
 cmp bootanimation.zip out/readback.zip
 cmp out/Desktop.apk out/readback.apk
+if [[ -s out/NightSetup.apk ]]; then cmp out/NightSetup.apk out/overlay-check.apk; fi
 e2fsck -fn "$img"
 gzip -1nc "$img" >out/NIGHTXOS-arm64-experimental.img.gz
 sha256sum out/NIGHTXOS*.gz >out/SHA256SUMS

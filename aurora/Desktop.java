@@ -16,6 +16,65 @@ import java.util.*;
 
 public class Desktop extends Activity {
     FrameLayout root, surface;
+    TextView island;
+    final Handler main=new Handler(Looper.getMainLooper());
+    boolean expanded;
+    int lastVolume=-1;
+    long volumeUntil;
+    final Runnable refresh=new Runnable(){
+        public void run(){
+            if(island!=null){
+                BatteryManager bm=getSystemService(BatteryManager.class);
+                AudioManager audio=getSystemService(AudioManager.class);
+                int battery=bm.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY);
+                String power=(bm.isCharging()?"↯ ":"")+(battery>=0&&battery<=100?battery+"%":"—");
+                int volume=audio.getStreamVolume(AudioManager.STREAM_MUSIC);
+                if(lastVolume>=0&&volume!=lastVolume)volumeUntil=SystemClock.uptimeMillis()+2500;
+                lastVolume=volume;
+                String media=audio.isMusicActive()?"♫ ":"";
+                String value=SystemClock.uptimeMillis()<volumeUntil?"Ses "+volume:
+                    (expanded?"♫  "+volume+"   ·   "+power:media+power);
+                if(!value.contentEquals(island.getText())){
+                    island.setText(value);island.setTextColor(bm.isCharging()?0xff83f9bf:-1);
+                    island.setScaleX(.8f);island.setScaleY(.85f);
+                    island.animate().scaleX(1).scaleY(1).setDuration(330)
+                        .setInterpolator(new android.view.animation.OvershootInterpolator()).start();
+                }
+            }
+            main.postDelayed(this,1000);
+        }
+    };
+    void preferences(){
+        LinearLayout body=window("Ayarlar",510,620);if(body==null)return;
+        ScrollView scroll=new ScrollView(this);body.addView(scroll,fill,fill);
+        LinearLayout list=row(true);scroll.addView(list);
+        list.addView(text("NIGHTXOS   /   Aurora 0.3",18),fill,dp(54));
+        option(list,"Masaüstü ve hesap kurulumu",()->{
+            prefs.edit().remove("setupStep").apply();
+            start(new Intent(this,Setup.class));
+        });
+        option(list,"Duvar kâğıdını değiştir",this::wallpaper);
+        option(list,"Canlı ada   ·   "+(prefs.getBoolean("island",true)?"Açık":"Kapalı"),()->{
+            prefs.edit().putBoolean("island",!prefs.getBoolean("island",true)).apply();render();preferences();
+        });
+        option(list,"Kablosuz ağlar",()->settings(Settings.ACTION_WIFI_SETTINGS));
+        option(list,"Bluetooth",()->settings(Settings.ACTION_BLUETOOTH_SETTINGS));
+        option(list,"Hesaplar",()->settings(Settings.ACTION_SYNC_SETTINGS));
+        option(list,"Ekran ve parlaklık",()->settings(Settings.ACTION_DISPLAY_SETTINGS));
+        option(list,"Ses ve titreşim",()->settings(Settings.ACTION_SOUND_SETTINGS));
+        option(list,"Uygulamalar",()->settings(Settings.ACTION_APPLICATION_SETTINGS));
+        option(list,"Depolama",()->settings(Settings.ACTION_INTERNAL_STORAGE_SETTINGS));
+        option(list,"Aurora güncellemeleri",this::update);
+        option(list,"Sistem paketleri · GitHub",()->start(new Intent(Intent.ACTION_VIEW,
+            android.net.Uri.parse("https://github.com/GameXOS/NightXOS/releases"))));
+        option(list,"Tüm Android ayarları",()->settings(Settings.ACTION_SETTINGS));
+    }
+    void option(LinearLayout list,String name,Runnable click){
+        TextView item=action(name,click);item.setBackground(glass(0x22c6d8ff,14));
+        item.setGravity(Gravity.START|Gravity.CENTER_VERTICAL);item.setPadding(dp(15),0,dp(12),0);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(fill,dp(48));
+        lp.setMargins(dp(5),dp(3),dp(5),dp(3));list.addView(item,lp);
+    }
     LinearLayout dock;
     final ArrayList<View> panels=new ArrayList<>();
     int cascade;
@@ -134,6 +193,7 @@ public class Desktop extends Activity {
     void launch(ResolveInfo r){launch(r,dock);}
     void launch(ResolveInfo r,View origin){
         Intent i=Intent.makeMainActivity(ComponentName.unflattenFromString(key(r)));
+        if(r.activityInfo.packageName.equals("com.android.settings")){preferences();return;}
         ActivityOptions opts=ActivityOptions.makeScaleUpAnimation(origin,0,0,Math.max(1,origin.getWidth()),Math.max(1,origin.getHeight()));
         if(width>=dp(720)&&pm.hasSystemFeature(PackageManager.FEATURE_FREEFORM_WINDOW_MANAGEMENT)
                 &&prefs.getBoolean("freeform",true)){
@@ -198,13 +258,16 @@ public class Desktop extends Activity {
             if(width!=r-l||height!=bt-t){width=r-l;height=bt-t;render();}
         });
         setContentView(root);
+        if(b==null&&getClass()==Desktop.class&&!prefs.getBoolean("setupDone",false))
+            startActivity(new Intent(this,Setup.class));
     }
     protected void onResume(){
         super.onResume();
         apps=new ArrayList<>(pm.queryIntentActivities(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER),0));
         apps.removeIf(r->getPackageName().equals(r.activityInfo.packageName));
-        apps.sort(new ResolveInfo.DisplayNameComparator(pm));render();
+        apps.sort(new ResolveInfo.DisplayNameComparator(pm));render();main.post(refresh);
     }
+    protected void onPause(){main.removeCallbacks(refresh);super.onPause();}
     protected void onNewIntent(Intent i){super.onNewIntent(i);closeAll();}
     TextView action(String title,Runnable task){
         TextView t=text(title,14);t.setOnClickListener(v->task.run());interactive(t);return t;
@@ -217,17 +280,32 @@ public class Desktop extends Activity {
         LinearLayout bar=row(false);bar.setBackgroundColor(0x55101b3c);
         TextView brand=action("◒  Aurora",this::controls);brand.setTypeface(Typeface.DEFAULT_BOLD);
         bar.addView(brand,dp(92),fill);
-        bar.addView(action("Dosya",this::files),dp(62),fill);
+        if(width>=dp(375))bar.addView(action("Dosya",this::files),dp(62),fill);
         if(width>=dp(510))bar.addView(action("Görünüm",this::wallpaper),dp(90),fill);
-        if(width>=dp(680))bar.addView(action("Uygulamalar",this::drawer),dp(104),fill);
-        bar.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
+        if(width>=dp(745))bar.addView(action("Uygulamalar",this::drawer),dp(104),fill);
+        LinearLayout middle=row(false);
+        bar.addView(middle,new LinearLayout.LayoutParams(0,fill,1));
+        island=null;
+        if(prefs.getBoolean("island",true)){
+            island=action("●",()->{
+                if(middle.getWidth()<dp(145)){controls();return;}
+                expanded=!expanded;island.setText("");
+                android.transition.TransitionManager.beginDelayedTransition(middle);
+                island.getLayoutParams().width=dp(expanded?140:82);island.requestLayout();
+                main.removeCallbacks(refresh);main.post(refresh);
+            });
+            island.setOnLongClickListener(v->{preferences();return true;});
+            island.setBackground(glass(0xf5070812,20));island.setTextSize(13);
+            middle.addView(island,dp(expanded?140:82),dp(33));
+            main.removeCallbacks(refresh);main.post(refresh);
+        }
         TextView search=action("⌕",this::drawer);search.setTextSize(26);search.setContentDescription("Ara");
         bar.addView(search,dp(44),fill);
         TextView cast=action("▣",this::cast);cast.setContentDescription("TV ve monitör");cast.setTextSize(21);
         cast.setBackground(glass(0x32b3e9ff,14));bar.addView(cast,dp(42),dp(34));
         TextView cc=action("☷",this::controls);cc.setTextSize(23);cc.setContentDescription("Kontroller");
         cc.setBackground(glass(0x2affffff,14));bar.addView(cc,dp(44),dp(34));
-        if(width>dp(540)){
+        if(width>dp(620)){
             TextClock date=new TextClock(this);date.setFormat12Hour("EEE d MMM");date.setFormat24Hour("EEE d MMM");
             date.setGravity(Gravity.CENTER);date.setTextColor(-1);bar.addView(date,dp(112),fill);
         }
@@ -432,6 +510,7 @@ public class Desktop extends Activity {
                 WindowManager.LayoutParams p=w.getAttributes();p.screenBrightness=Math.max(.03f,v/100f);w.setAttributes(p);
             }
         });
+        option(l,"NIGHTXOS Ayarları",this::preferences);
         l.addView(action("Duvar kâğıdını değiştir",()->{wallpaper();close(body);}),fill,dp(48));
         l.addView(action("TV / Monitör",this::cast),fill,dp(48));
         l.addView(action("Aurora güncellemeleri",this::update),fill,dp(48));
@@ -447,6 +526,7 @@ public class Desktop extends Activity {
     public boolean dispatchKeyEvent(KeyEvent e){
         if(e.getAction()==KeyEvent.ACTION_DOWN&&e.getRepeatCount()==0){
             if(e.getKeyCode()==KeyEvent.KEYCODE_ESCAPE){closeAll();return true;}
+            if(e.isCtrlPressed()&&e.getKeyCode()==KeyEvent.KEYCODE_COMMA){preferences();return true;}
             if(e.isCtrlPressed()&&e.getKeyCode()==KeyEvent.KEYCODE_M){cast();return true;}
             if(e.isCtrlPressed()&&e.getKeyCode()==KeyEvent.KEYCODE_K){controls();return true;}
         }
