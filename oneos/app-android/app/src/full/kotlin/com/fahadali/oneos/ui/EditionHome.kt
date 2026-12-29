@@ -109,6 +109,10 @@ internal object EditionHome {
 
     fun createMenu(a: MainActivity, menu: Menu): Boolean {
         a.menuInflater.inflate(R.menu.home, menu)
+        menu.add("Setup Wizard · Donanım").setOnMenuItemClickListener {
+            a.startActivity(Intent(a, HardwareWizard::class.java))
+            true
+        }
         return true
     }
 

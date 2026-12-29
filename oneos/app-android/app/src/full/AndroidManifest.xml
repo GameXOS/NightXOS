@@ -22,6 +22,12 @@
     <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" tools:ignore="QueryAllPackagesPermission" />
 
     <application android:name=".ui.OneOsApplication">
+        <activity android:name=".ui.HardwareWizard" android:exported="true" android:label="NIGHTXOS Setup Wizard">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
         <service
             android:name=".session.PrepareService"
             android:exported="false"
