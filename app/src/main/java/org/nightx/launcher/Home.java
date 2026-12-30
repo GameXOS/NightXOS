@@ -71,6 +71,30 @@ public class Home extends Activity {
  Set<String> folder(){return new HashSet<>(getPreferences(0).getStringSet("night_folder",Collections.emptySet()));}
  void toggleFolder(ResolveInfo a){Set<String> f=folder();String key=component(a);boolean added=f.add(key);if(!added)f.remove(key);getPreferences(0).edit().putStringSet("night_folder",f).apply();Toast.makeText(this,added?"Added to Night folder":"Removed from Night folder",Toast.LENGTH_SHORT).show();if(!drawer)fill("");}
  void openFolder(){Set<String> f=folder();ArrayList<ResolveInfo> members=new ArrayList<>();for(ResolveInfo a:apps)if(f.contains(component(a)))members.add(a);String[] names=new String[members.size()];for(int i=0;i<names.length;i++)names[i]=members.get(i).loadLabel(getPackageManager()).toString();AlertDialog.Builder b=new AlertDialog.Builder(this).setTitle("Night folder").setNegativeButton("Close",null);if(names.length==0)b.setMessage("Long press an app to add it to this folder.");else b.setItems(names,(d,i)->launch(members.get(i)));b.show();}
+ void showAppActions(ResolveInfo app){
+  LauncherApps service=(LauncherApps)getSystemService(Context.LAUNCHER_APPS_SERVICE);
+  UserHandle user=android.os.Process.myUserHandle();
+  ArrayList<ShortcutInfo> shortcuts=new ArrayList<>();
+  if(Build.VERSION.SDK_INT>=25&&service!=null){
+   try{
+    if(service.hasShortcutHostPermission()){
+     LauncherApps.ShortcutQuery query=new LauncherApps.ShortcutQuery()
+      .setPackage(app.activityInfo.packageName)
+      .setQueryFlags(LauncherApps.ShortcutQuery.FLAG_MATCH_DYNAMIC|LauncherApps.ShortcutQuery.FLAG_MATCH_MANIFEST|LauncherApps.ShortcutQuery.FLAG_MATCH_PINNED);
+     List<ShortcutInfo> found=service.getShortcuts(query,user);
+     if(found!=null)for(ShortcutInfo item:found)if(item.isEnabled())shortcuts.add(item);
+    }
+   }catch(SecurityException|IllegalStateException ignored){}
+  }
+  ArrayList<String> labels=new ArrayList<>();
+  for(ShortcutInfo item:shortcuts)labels.add(item.getShortLabel().toString());
+  labels.add(t("Toggle Night folder","Night klasörüne ekle/çıkar"));
+  new AlertDialog.Builder(this).setTitle(appLabel(app)).setItems(labels.toArray(new String[0]),(dialog,index)->{
+   if(index==shortcuts.size()){toggleFolder(app);return;}
+   try{service.startShortcut(shortcuts.get(index),null,null);}
+   catch(ActivityNotFoundException|SecurityException|IllegalStateException e){Toast.makeText(this,t("Shortcut unavailable","Kısayol kullanılamıyor"),Toast.LENGTH_SHORT).show();}
+  }).show();
+ }
  void launch(ResolveInfo a){launch(a,null);}
  boolean motionEnabled(){return android.animation.ValueAnimator.areAnimatorsEnabled();}
  void launch(ResolveInfo a,View source){
@@ -91,7 +115,7 @@ public class Home extends Activity {
 });tile.setOnLongClickListener(v->{
  v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
  stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);
- if(drawer){toggleFolder(a);return true;}
+ if(drawer){showAppActions(a);return true;}
  gridGestureEligible=false;
  Object touch=v.getTag(android.R.id.custom);
  float[] point=touch instanceof float[]?(float[])touch:new float[]{v.getWidth()/2f,v.getHeight()/2f};
