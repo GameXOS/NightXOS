@@ -8,12 +8,11 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 import java.io.File
-import java.security.KeyStore
 
 @RunWith(AndroidJUnit4::class)
 class SessionVaultTest {
-    // Use instrumentation's own package storage and UID, not the target app.
-    private val context = InstrumentationRegistry.getInstrumentation().context
+    // Instrumentation runs under the target app UID on the disposable CI emulator.
+    private val context = InstrumentationRegistry.getInstrumentation().targetContext
     private val file = File(context.noBackupFilesDir, "nightid.session")
     private val vault = SessionVault(context)
     private val sample = "synthetic-session-regression-value"
