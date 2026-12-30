@@ -1,26 +1,47 @@
-name: SamFW BZL5 TUR
+name: SamFW BZL5 TUR + OneOS IMG
 on:
   push:
     branches: [nightxos-oneos]
     paths:
       - .github/workflows/samfw-bzl5.yml
-      - firmware/a376/samfw.py
+      - firmware/a376/**
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
   inspect:
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 60
     defaults:
       run:
         working-directory: firmware/a376
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v6
         with:
           persist-credentials: false
+          sparse-checkout: firmware/a376
       - run: python3 -B -m unittest -v
-      - name: Download and inspect without publishing
+      - name: Check and unpack pinned OneOS guest IMG
+        run: |
+          bash guest.sh
+          echo 'OneOS Aurora v0.5.79.2 • compressed SHA-256, raw SHA-256 and read-only ext4 check passed.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Check private firmware input
+        id: source
+        env:
+          URL_PRESENT: ${{ secrets.SAMFW_BZL5_URL != '' }}
+        run: |
+          echo "live=$URL_PRESENT" >> "$GITHUB_OUTPUT"
+          if [ "$URL_PRESENT" != true ]; then
+            echo "::warning::No SAMFW_BZL5_URL. Live firmware inspection skipped."
+            echo 'No live Samsung download. Only the guest image was checked.' >> "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Read SamFW ZIP64 ranges and compare five component hashes
+        if: steps.source.outputs.live == 'true'
         env:
           SAMFW_BZL5_URL: ${{ secrets.SAMFW_BZL5_URL }}
-        run: python3 -B samfw.py
+        run: |
+          python3 -B ranged.py
+          echo 'AP, BL, CP, CSC and HOME_CSC match the recorded BZL5 digests.' >> "$GITHUB_STEP_SUMMARY"
+      - name: Report scope
+        if: always()
+        run: echo 'No device boot test, Samsung signature verification, Odin package or publishing.' >> "$GITHUB_STEP_SUMMARY"
