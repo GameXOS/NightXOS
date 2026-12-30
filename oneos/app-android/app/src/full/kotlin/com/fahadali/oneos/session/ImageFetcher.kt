@@ -55,7 +55,11 @@ object ImageFetcher {
         }
     }
 
-    fun sourceName(code: String): String = if (code == DownloadSources.SF) "SourceForge" else "Hugging Face"
+    fun sourceName(code: String): String = when (code) {
+        DownloadSources.GH -> "NightXOS · GitHub Releases"
+        DownloadSources.SF -> "SourceForge"
+        else -> "Hugging Face"
+    }
 
     internal fun etaText(seconds: Long): String = when {
         seconds < 60 -> AppText.get(R.string.job_eta_under_minute)
@@ -99,11 +103,15 @@ object ImageFetcher {
      */
     fun fetch(app: Context, image: ImageRef, cancelled: () -> Boolean, connections: MutableSet<HttpURLConnection>, progress: (Progress) -> Unit) {
         val file = file(app, image)
-        if (file.length() == image.gzBytes) { progress(Progress(Phase.VERIFYING, image.gzBytes, image.gzBytes)); return }
+        if (file.length() == image.gzBytes) {
+            if (image.releaseOnly) verify(image, file, cancelled, progress)
+            else progress(Progress(Phase.VERIFYING, image.gzBytes, image.gzBytes))
+            return
+        }
         file.delete()
         val part = part(app, image)
         if (part.length() > image.gzBytes) part.delete()
-        progress(Progress(Phase.PICKING, part.length(), image.gzBytes))
+        if (!image.releaseOnly) progress(Progress(Phase.PICKING, part.length(), image.gzBytes))
         val order = pickSources(app, image, cancelled)
         downloadFrom(app, image, part, order, cancelled, connections, progress)
         if (cancelled()) throw Failed("stopped")
@@ -113,6 +121,7 @@ object ImageFetcher {
 
     /** The sources in the order to try: the user's choice first, or by measured speed on Auto. */
     private fun pickSources(app: Context, image: ImageRef, cancelled: () -> Boolean): List<String> {
+        DownloadSources.exclusiveSource(image.gzName)?.let { return listOf(it) }
         val pref = MirrorProbe.preference(app)
         val speeds = if (pref == DownloadSources.AUTO) {
             MirrorProbe.probe(DownloadSources.IMAGE_SOURCES.associateWith { DownloadSources.imageUrl(it, image.gzName) })

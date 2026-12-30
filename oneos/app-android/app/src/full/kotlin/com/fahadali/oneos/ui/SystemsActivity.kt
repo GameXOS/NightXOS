@@ -149,6 +149,7 @@ internal object SystemsNav {
      * the gofile folder; the last pick is offered first next time.
      */
     fun download(a: Activity, image: ImageRef) {
+        if (image.releaseOnly) return inApp(a, image)
         val prefs = a.getSharedPreferences("download_mirror", Context.MODE_PRIVATE)
         // 0.5.57: "Download in OneOS" first (fastest server, resume, checked file, straight into setup); the
         // browser links stay under it for Drive and gofile, which only a browser can use.
@@ -440,7 +441,7 @@ class SystemsFragment : Fragment() {
         val st = StageCheck.state.result?.status
         when {
             PrepareJob.state.busy -> redraw(force = true)
-            st?.ours == true -> {
+            st?.ours == true || (good.releaseOnly && SessionPrefs.source(ctx) == SessionPrefs.Source.DOWNLOAD) -> {
                 redraw(force = true)
                 FixActions.run(a, FixAction.SET_UP, good)
             }
@@ -867,6 +868,7 @@ class SystemsFragment : Fragment() {
 
     private fun askDownloaded(image: ImageRef, artwork: OsArtworkView) {
         val a = activity as? SystemsActivity ?: return
+        if (image.releaseOnly && !DebugPreview.enabled(a)) return SystemsNav.download(a, image)
         AlertDialog.Builder(a).setTitle(getString(R.string.setup_mock_title, image.name))
             .setMessage(R.string.setup_download_question)
             .setPositiveButton(R.string.setup_download_yes) { _, _ ->

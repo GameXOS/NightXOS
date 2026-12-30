@@ -58,6 +58,11 @@ object DownloadSources {
     const val HF = "hf"
     const val SF = "sf"
     const val GH = "gh"
+    const val AURORA_FILE = "NIGHTXOS-Aurora-Lineage24.img.gz"
+    const val AURORA_URL = "https://github.com/GameXOS/NightXOS/releases/download/v0.5.79.2/" + AURORA_FILE
+
+    /** Pinned release images never use a mirror preference or a speed probe. */
+    fun exclusiveSource(gzName: String): String? = if (gzName == AURORA_FILE) GH else null
 
     private const val HF_BASE = "https://huggingface.co/datasets/fahadalijaved/OneOS-mirror/resolve/main/"
     private const val SF_IMAGES = "https://downloads.sourceforge.net/project/oneos-mirror/images/"
@@ -70,6 +75,10 @@ object DownloadSources {
     /** A system image's file on [source] ("hf" or "sf"). */
     fun imageUrl(source: String, gzName: String): String {
         require(GZ_NAME.matches(gzName)) { "bad image file name" }
+        exclusiveSource(gzName)?.let {
+            require(source == it) { "Aurora is available only from NightXOS Releases" }
+            return AURORA_URL
+        }
         return when (source) {
             HF -> "${HF_BASE}images/$gzName"
             SF -> SF_IMAGES + gzName

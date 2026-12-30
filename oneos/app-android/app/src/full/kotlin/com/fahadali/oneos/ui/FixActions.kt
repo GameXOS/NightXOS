@@ -171,6 +171,9 @@ internal object FixActions {
         val set = profile.choice(image.id)?.packageSetId?.let { PackageSets.byId(it) }
         val plan = SetupPlan.decide(r.status, image, profile, BuildConfig.VERSION_CODE, hasDownload = true)
         val msg = buildString {
+            if (image.releaseOnly && SessionPrefs.source(a) == SessionPrefs.Source.DOWNLOAD) {
+                append("NightXOS · GitHub Releases · ").append(Units.bytes(image.gzBytes)).append("\n\n")
+            }
             append(a.getString(R.string.confirm_new_setup_msg, Units.bytes(SpaceRule.toStage(image, set) + if (SessionPrefs.source(a) == SessionPrefs.Source.DOWNLOAD) image.gzBytes else 0L)))
             when {
                 plan == null -> Unit

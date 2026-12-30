@@ -6,6 +6,18 @@ import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class DownloadMathTest {
+    @Test fun auroraUsesOnlyNightXosReleases() {
+        val file = "NIGHTXOS-Aurora-Lineage24.img.gz"
+        val url = "https://github.com/GameXOS/NightXOS/releases/download/v0.5.79.2/$file"
+        assertEquals(DownloadSources.GH, DownloadSources.exclusiveSource(file))
+        assertEquals(url, DownloadSources.imageUrl(DownloadSources.GH, file))
+        for (source in listOf("hf", "sf", "auto", "drive")) {
+            assertThrows(IllegalArgumentException::class.java) { DownloadSources.imageUrl(source, file) }
+        }
+        assertNull(DownloadSources.exclusiveSource(Images.FIND_N6.gzName))
+        assertEquals(url, Images.LINEAGE24.copy(gzName = file).mirrorUrl)
+    }
+
     @Test fun speedIsAveragedOverTheWindow() {
         val m = ByteMeter(5_000)
         m.add(0, 0)

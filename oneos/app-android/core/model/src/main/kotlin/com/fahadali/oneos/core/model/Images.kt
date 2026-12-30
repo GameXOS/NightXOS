@@ -74,7 +74,8 @@ data class ImageRef(
      * images/): one file, resumable, from a mirror near the user. [downloadUrl] (the Drive
      * folder) stays the fallback.
      */
-    val mirrorUrl: String get() = "${Images.MIRROR_FILES_URL}$gzName/download"
+    val releaseOnly: Boolean get() = DownloadSources.exclusiveSource(gzName) != null
+    val mirrorUrl: String get() = if (releaseOnly) DownloadSources.AURORA_URL else "${Images.MIRROR_FILES_URL}$gzName/download"
 
     /**
      * A launch may hide Google services (`ONEOS_GUEST_HIDE_GMS=1`, [SessionEnv],
