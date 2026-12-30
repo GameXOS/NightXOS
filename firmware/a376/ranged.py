@@ -1,10 +1,11 @@
 """Seekable, bounded HTTP reader for the SamFW TUR BZL5 ZIP64 archive."""
 import io
 import os
-import time
-from urllib.request import Request, build_opener
-from urllib.error import HTTPError
-from samfw import Redirect, checked, AP, BUILD
+
+import subprocess
+from email.parser import BytesHeaderParser
+
+from samfw import checked, AP, BUILD
 from inventory import inventory
 from pathlib import Path
 import json
@@ -18,7 +19,8 @@ class Archive(io.RawIOBase):
         self.url = checked(url)
         self.pos = 0
         self.index = -1
-        self.opener = build_opener(Redirect())
+        if any(ord(c) < 33 or c in ('"', chr(92)) for c in url):
+            raise ValueError("Invalid URL")
 
     def seekable(self):
         return True
@@ -36,23 +38,20 @@ class Archive(io.RawIOBase):
     def chunk(self, index):
         start = index * BLOCK
         end = min(start + BLOCK, SIZE) - 1
-        req = Request(self.url, headers={"Range": f"bytes={start}-{end}", "Accept-Encoding": "identity"})
-        for attempt in range(3):
-            try:
-                with self.opener.open(req, timeout=90) as resp:
-                    if resp.status != 206 or resp.headers.get("Content-Range") != f"bytes {start}-{end}/{SIZE}":
-                        raise ValueError("Unexpected response range")
-                    block = resp.read(end - start + 2)
-                    if len(block) != end - start + 1:
-                        raise IOError("Short range")
-                    return block
-            except HTTPError as exc:
-                if exc.code < 500 or attempt == 2:
-                    raise
-            except OSError:
-                if attempt == 2:
-                    raise
-            time.sleep(2**attempt)
+        result = subprocess.run(
+            ["curl", "--disable", "--silent", "--fail", "--proto", "=https",
+             "--retry", "2", "--max-time", "90", "--max-filesize", str(BLOCK),
+             "--suppress-connect-headers", "--dump-header", "-", "--range", f"{start}-{end}",
+             "--config", "-"],
+            input=f'url = "{self.url}"\n'.encode(), stdout=subprocess.PIPE, check=True, timeout=290)
+        headers, sep, block = result.stdout.partition(b"\r\n\r\n")
+        status, _, fields = headers.partition(b"\r\n")
+        expected = f"bytes {start}-{end}/{SIZE}"
+        if (not sep or status.split()[1:2] != [b"206"] or
+                BytesHeaderParser().parsebytes(fields)["Content-Range"] != expected or
+                len(block) != end - start + 1):
+            raise ValueError("Invalid range response")
+        return block
 
     def read(self, n=-1):
         end = SIZE if n < 0 else min(self.pos + n, SIZE)
@@ -80,7 +79,5 @@ if __name__ == "__main__":
             stream.read(22)  # Surface HTTP errors before ZipFile wraps them.
             verify(inventory(stream, AP, BUILD["cp"], BUILD["csc"]))
         print("Five stock components match the recorded BZL5 hashes.")
-    except HTTPError as exc:
-        raise SystemExit(f"SamFW HTTP {exc.code}") from None
     except Exception as exc:
         raise SystemExit("BZL5 check failed: " + type(exc).__name__) from None
