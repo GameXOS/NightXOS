@@ -1,8 +1,8 @@
 {
-  "versionCode": 226,
-  "versionName": "0.5.79.3",
+  "versionCode": 227,
+  "versionName": "0.5.79.4",
   "bytes": 79704857,
-  "sha256": "9d3f481598dedeb5158bb19ac2a7fcc227efad6d60879ad4fa1b47c8e2466938",
-  "apk": "https://github.com/GameXOS/NightXOS/releases/download/v0.5.79.3/OneOS-0.5.79.3.apk",
-  "notes": "OneOS Switch artık tek simgeyle açılıyor. Mevcut Aurora imajı değişmedi."
+  "sha256": "560a6b4e014120788f0a68414fd44973bd3ea6679d76b0a484fa6c10b8f4e979",
+  "apk": "https://github.com/GameXOS/NightXOS/releases/download/v0.5.79.4/OneOS-0.5.79.4.apk",
+  "notes": "LineageOS 24 artık uygulamada doğrudan NightXOS GitHub Releases üzerinden indirilir."
 }
