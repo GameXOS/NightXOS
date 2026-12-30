@@ -17,7 +17,7 @@ LIMIT = 13 * 1024**3
 def checked(url):
     u = urlsplit(url)
     if (u.scheme != "https" or u.username is not None or u.port not in (443, None)
-            or not (u.hostname == "samfw.com" or (u.hostname or "").endswith(".samfw.com"))):
+            or not (u.hostname in ("samfw.com", "sf02.click") or (u.hostname or "").endswith(".samfw.com"))):
         raise ValueError("Untrusted download location")
     return url
 

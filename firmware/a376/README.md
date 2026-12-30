@@ -21,3 +21,11 @@ Araç AP, BL, CP ve CSC arşivlerinin adlarını kontrol eder. HOME_CSC varsa ay
 - Fiziksel cihazda yeniden başlatma, şifreli depolama, çift SIM, arama, mobil veri, Wi-Fi, Bluetooth, GPS, kamera, mikrofon, ses, dokunmatik, parmak izi, USB, şarj, sıcaklık, uyku ve güncelleme sonrası açılış sınanmalı.
 
 Bu kontroller tamamlanmadı. Misafir imajını Odin AP alanına yüklemeyin.
+
+## GitHub Actions ile SamFW incelemesi
+
+`nightxos-oneos` dalında `samfw.py` veya `.github/workflows/samfw-bzl5.yml` değiştiğinde **SamFW BZL5 TUR** çalışır. Depo yöneticisi güncel HTTPS indirme bağlantısını Actions repository secret olarak `SAMFW_BZL5_URL` adıyla ekleyebilir. Süreli bağlantıyı dosya, issue veya iş günlüğüne yapıştırmayın. Yeni bağlantı eklendikten sonra bu özelliği içeren çalıştırmayı **Re-run jobs** ile tekrar başlatın.
+
+Bağlantı tanımlanmazsa SamFW model sayfası kontrol edilir. HTTP 403, doğrulama sayfası veya uygun ZIP bulunmaması durumunda işlem durur. Tarayıcı oturumuna bağlı bir bağlantı başka bir makinede çalışmayabilir.
+
+Çalıştırıcı geçici ZIP dosyasından AP, BL, CP, CSC ve varsa HOME_CSC içeriklerini okur. Başarılı çalıştırmanın herkese açık günlüğünde bu bileşenlerin boyutları ve SHA-256 değerleri bulunur. ZIP ve bileşenler artifact veya release olarak yayımlanmaz. USERDATA incelemeye dahil değildir.
