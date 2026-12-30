@@ -272,8 +272,8 @@ public class Home extends Activity {
   }
   if(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)clearPageVelocity();
   if(gridGestureEligible&&Math.abs(pagingOriginX)>1f&&(action==MotionEvent.ACTION_UP||action==MotionEvent.ACTION_CANCEL||action==MotionEvent.ACTION_POINTER_DOWN)){gridGestureEligible=false;settlePage(grid,0,0,0);}
-  if(action==MotionEvent.ACTION_UP&&dy>dp(65)&&startY<dp(110)&&startX>root.getWidth()*.65f&&!drawer){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();NightPanel.show(this);return true;}
-  if(action==MotionEvent.ACTION_UP&&startY-e.getY()>dp(110)&&!drawer){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();all();return true;}
+  if(action==MotionEvent.ACTION_UP&&dy>dp(65)&&startY<dp(110)&&startX>root.getWidth()*.65f&&!drawer&&!editMode){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();NightPanel.show(this);return true;}
+  if(action==MotionEvent.ACTION_UP&&startY-e.getY()>dp(110)&&!drawer&&!editMode){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();all();return true;}
   return super.dispatchTouchEvent(e);
  } public void onBackPressed(){if(editMode){editMode=false;render();return;}if(drawer||page!=0)home();}
 }
