@@ -87,7 +87,13 @@ internal class NightApi(private val vault: SessionVault? = null) {
    signOut()
    error("Session account mismatch")
   }
-  vault?.save(JSONObject().put("user_id", id).put("refresh_token", refresh).toString())
+  try {
+   vault?.save(JSONObject().put("user_id", id).put("refresh_token", refresh).toString())
+  } catch (e: Exception) {
+   // A rotated refresh token must never leave the previous session active.
+   try { signOut() } catch (cleanup: Exception) { e.addSuppressed(cleanup) }
+   throw e
+  }
   token = access
   refreshToken = refresh
   expiresAt = android.os.SystemClock.elapsedRealtime() + lifetime * 1000
