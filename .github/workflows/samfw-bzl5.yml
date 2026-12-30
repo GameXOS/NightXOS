@@ -1,0 +1,26 @@
+name: SamFW BZL5 TUR
+on:
+  push:
+    branches: [nightxos-oneos]
+    paths:
+      - .github/workflows/samfw-bzl5.yml
+      - firmware/a376/samfw.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    defaults:
+      run:
+        working-directory: firmware/a376
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: python3 -B -m unittest -v
+      - name: Download and inspect without publishing
+        env:
+          SAMFW_BZL5_URL: ${{ secrets.SAMFW_BZL5_URL }}
+        run: python3 -B samfw.py
