@@ -1,0 +1,18 @@
+{
+  "model": "SM-A376B/DS",
+  "region": "TUR",
+  "device": "a37x",
+  "soc": "s5e8845",
+  "samsung": "https://doc.samsungmobile.com/SM-A376B/TUR/doc.html",
+  "builds": {
+    "A376BXXS8BZL5": {
+      "cp": "A376BXXS8BZL5",
+      "csc": "A376BOXM8BZL5",
+      "revision": 8,
+      "patch": "2026-12-05",
+      "zip": "SM-A376B_2_20261209043851_v1pm8rw7yb_fac.zip",
+      "listing": "https://samfrew.com/download/Galaxy__A37__5G__/mw30/TUR/A376BXXS8BZL5/A376BOXM8BZL5"
+    }
+  },
+  "display_id": "CP2A.260605.016.A376BXXS8BZL5"
+}

@@ -20,6 +20,10 @@ Inventory official device-specific firmware metadata and applicable source licen
 4. Read-only A376B platform feasibility and licensing review.
 5. Recovery prototype and build validation, only after verified platform prerequisites.
 
+## Current firmware target
+
+[SM-A376B TUR BZL5](../firmware/a376/README.md) supersedes the historical BZK1 target below. Device-reported build CP2A.260605.016.A376BXXS8BZL5. Hardware validation pending.
+
 ## Revised target — 2026-12-24
 User-reported device metadata: SM-A376B/DS, TUR, Android 17, AP A376BXXS7BZK1, CSC A376BOXM7BZK1, third firmware identifier A376BXXS7BZK1 (field not independently verified), security patch 2026-11-05. These are compatibility inputs, not verified firmware sources.
 
