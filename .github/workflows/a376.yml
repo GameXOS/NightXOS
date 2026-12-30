@@ -51,8 +51,8 @@ jobs:
           url=https://github.com/GameXOS/NightXOS/releases/download/v0.5.79.2/NIGHTXOS-Aurora-Lineage24.img.gz
           curl -fsSL --retry 3 --range 0-1048575 "$url" -o guest/NIGHTXOS-Aurora-Lineage24.img.gz
           curl -fsSL --retry 3 -C - "$url" -o guest/NIGHTXOS-Aurora-Lineage24.img.gz
-          gh release download v0.5.79.3 -D guest -p OneOS-0.5.79.3.apk
-          echo "9d3f481598dedeb5158bb19ac2a7fcc227efad6d60879ad4fa1b47c8e2466938  guest/OneOS-0.5.79.3.apk" | sha256sum -c -
+          gh release download v0.5.79.4 -D guest -p OneOS-0.5.79.4.apk
+          echo "560a6b4e014120788f0a68414fd44973bd3ea6679d76b0a484fa6c10b8f4e979  guest/OneOS-0.5.79.4.apk" | sha256sum -c -
           python3 a376/pin.py
       - uses: actions/upload-artifact@v4
         with:
@@ -238,7 +238,7 @@ jobs:
         run: |
           set -euo pipefail
           mkdir dist
-          APK=dist/OneOS-0.5.79.4.apk
+          APK=dist/OneOS-0.5.79.5.apk
           signer=$(find "$ANDROID_HOME/build-tools" -name apksigner | sort -V | tail -1)
           if [[ -n "$KEYSTORE" && -n "$KS_PASS" && -n "$KEY_PASS" ]]; then
             umask 077
@@ -269,13 +269,13 @@ jobs:
           #!/usr/bin/env bash
           set -euo pipefail
           cd "$GITHUB_WORKSPACE"
-          APK=dist/OneOS-0.5.79.4.apk
+          APK=dist/OneOS-0.5.79.5.apk
           test -s "$APK"
           PKG=$(apkanalyzer manifest application-id "$APK")
           trap 'adb logcat -d -v threadtime > emulator-results/logcat.txt; adb shell dumpsys activity activities > emulator-results/activities.txt; adb exec-out screencap -p > emulator-results/screenshot.png' EXIT
-          adb install guest/OneOS-0.5.79.3.apk
+          adb install guest/OneOS-0.5.79.4.apk
           adb install -r "$APK" | tee emulator-results/install.txt
-          adb shell dumpsys package "$PKG" | grep 'versionCode=227 '
+          adb shell dumpsys package "$PKG" | grep 'versionCode=228 '
           adb shell cmd package query-activities --components -a android.intent.action.MAIN -c android.intent.category.LAUNCHER "$PKG" | tr -d '\r' | tee emulator-results/launchers.txt
           test "$(cat emulator-results/launchers.txt)" = "$PKG/.ui.MainActivity"
           adb logcat -c
@@ -331,5 +331,5 @@ jobs:
           set -euo pipefail
           cd dist
           sha256sum -c SHA256SUMS
-          gh release create v0.5.79.4 --prerelease --draft --target "$GITHUB_SHA" --title 'OneOS Switch 0.5.79.4 · Aurora · Experimental' --notes-file X610.md *.apk update.json lineage-pin.txt SHA256SUMS NOTICE LICENSE
-          gh release edit v0.5.79.4 --draft=false --prerelease
+          gh release create v0.5.79.5 --prerelease --draft --target "$GITHUB_SHA" --title 'OneOS Switch 0.5.79.5 · NIGHTXOS · Experimental' --notes-file X610.md *.apk update.json lineage-pin.txt SHA256SUMS NOTICE LICENSE
+          gh release edit v0.5.79.5 --draft=false --prerelease
