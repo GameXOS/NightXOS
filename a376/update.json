@@ -1,8 +1,8 @@
 {
-  "versionCode": 227,
-  "versionName": "0.5.79.4",
-  "bytes": 79704857,
-  "sha256": "560a6b4e014120788f0a68414fd44973bd3ea6679d76b0a484fa6c10b8f4e979",
-  "apk": "https://github.com/GameXOS/NightXOS/releases/download/v0.5.79.4/OneOS-0.5.79.4.apk",
-  "notes": "LineageOS 24 artık uygulamada doğrudan NightXOS GitHub Releases üzerinden indirilir."
+  "versionCode": 228,
+  "versionName": "0.5.79.5",
+  "bytes": 79807257,
+  "sha256": "f43c403bcdb8069118edd9e51d3d2b731243a4d7bf246f232b929ae87ac4d106",
+  "apk": "https://github.com/GameXOS/NightXOS/releases/download/v0.5.79.5/OneOS-0.5.79.5.apk",
+  "notes": "NIGHTXOS kartı, telefon ve tablet görselleri ve sistem başlığı yenilendi. Mevcut imaj korunuyor."
 }
