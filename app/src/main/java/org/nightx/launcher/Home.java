@@ -55,7 +55,7 @@ public class Home extends Activity {
    for(Map.Entry<String,ArrayList<ResolveInfo>> entry:groups.entrySet()){
     LinearLayout card=new LinearLayout(this);card.setOrientation(1);card.setPadding(dp(12),dp(8),dp(12),dp(8));card.setBackground(glass(0x55ffffff,24));card.addView(label(entry.getKey(),16));
     LinearLayout icons=new LinearLayout(this);icons.setGravity(Gravity.CENTER);card.addView(icons);
-    for(ResolveInfo a:entry.getValue().subList(0,Math.min(4,entry.getValue().size()))){ImageView icon=new ImageView(this);icon.setImageDrawable(appIcon(a));icon.setContentDescription(appLabel(a));icons.addView(icon,new LinearLayout.LayoutParams(0,dp(54),1));icon.setOnClickListener(v->launch(a,icon));}
+    for(ResolveInfo a:entry.getValue().subList(0,Math.min(4,entry.getValue().size()))){ImageView icon=new ImageView(this);icon.setImageDrawable(appIcon(a));icon.setContentDescription(appLabel(a));icons.addView(icon,new LinearLayout.LayoutParams(0,dp(54),1));icon.setOnClickListener(v->launch(a,icon));icon.setOnLongClickListener(v->{v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);showAppActions(a);return true;});}
     TextView more=label(t("Open category","Kategoriyi aç"),13);card.addView(more);more.setOnClickListener(v->{String[] names=new String[entry.getValue().size()];for(int i=0;i<names.length;i++)names[i]=appLabel(entry.getValue().get(i));new AlertDialog.Builder(this).setTitle(entry.getKey()).setItems(names,(d,i)->launch(entry.getValue().get(i))).show();});
     GridLayout.LayoutParams lp=new GridLayout.LayoutParams();lp.width=getResources().getDisplayMetrics().widthPixels-dp(32);lp.setMargins(0,dp(5),0,dp(5));grid.addView(card,lp);
    }
@@ -89,8 +89,10 @@ public class Home extends Activity {
   ArrayList<String> labels=new ArrayList<>();
   for(ShortcutInfo item:shortcuts)labels.add(item.getShortLabel().toString());
   labels.add(t("Toggle Night folder","Night klasörüne ekle/çıkar"));
+  if(!drawer&&page>=0&&page<pageCount())labels.add(t("Edit home","Ana ekranı düzenle"));
   new AlertDialog.Builder(this).setTitle(appLabel(app)).setItems(labels.toArray(new String[0]),(dialog,index)->{
    if(index==shortcuts.size()){toggleFolder(app);return;}
+   if(index==shortcuts.size()+1){editMode=true;render();return;}
    try{service.startShortcut(shortcuts.get(index),null,null);}
    catch(ActivityNotFoundException|SecurityException|IllegalStateException e){Toast.makeText(this,t("Shortcut unavailable","Kısayol kullanılamıyor"),Toast.LENGTH_SHORT).show();}
   }).show();
@@ -115,7 +117,7 @@ public class Home extends Activity {
 });tile.setOnLongClickListener(v->{
  v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
  stopScale(v);v.animate().cancel();v.setScaleX(1f);v.setScaleY(1f);
- if(drawer){showAppActions(a);return true;}
+ if(drawer||!editMode){gridGestureEligible=false;showAppActions(a);return true;}
  gridGestureEligible=false;
  Object touch=v.getTag(android.R.id.custom);
  float[] point=touch instanceof float[]?(float[])touch:new float[]{v.getWidth()/2f,v.getHeight()/2f};
