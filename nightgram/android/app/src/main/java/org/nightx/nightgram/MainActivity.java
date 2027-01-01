@@ -28,14 +28,14 @@ public final class MainActivity extends Activity {
  getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);
  sapphire=getPreferences(0).getBoolean("sapphire",false);
  selected=state==null?0:state.getInt("page",0);
- root=new LinearLayout(this);root.setOrientation(1);
+ root=new LinearLayout(this);root.setOrientation(LinearLayout.VERTICAL);
  root.setPadding(dp(16),dp(12),dp(16),dp(12));
  root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(dp(16)+i.getSystemWindowInsetLeft(),dp(12)+i.getSystemWindowInsetTop(),dp(16)+i.getSystemWindowInsetRight(),dp(12)+i.getSystemWindowInsetBottom());return i;});
  brand=new TextView(this);brand.setText("NIGHTGRAM");brand.setTextSize(25);brand.setTextColor(Color.WHITE);brand.setTypeface(null,Typeface.BOLD);root.addView(brand);
  heading=new TextView(this);heading.setTextSize(22);heading.setTextColor(Color.WHITE);heading.setPadding(0,dp(24),0,dp(12));root.addView(heading);
  body=new TextView(this);body.setTextColor(Color.LTGRAY);body.setTextSize(16);root.addView(body,new LinearLayout.LayoutParams(-1,-2));
  search=new EditText(this);search.setSingleLine(true);search.setHint("Search loaded chats");search.setSaveEnabled(false);root.addView(search);search.addTextChangedListener(new android.text.TextWatcher(){public void beforeTextChanged(CharSequence s,int start,int count,int after){}public void onTextChanged(CharSequence s,int start,int before,int count){if(session!=null)session.search(s.toString());}public void afterTextChanged(android.text.Editable e){}});
- chatScroll=new ScrollView(this);chatRows=new LinearLayout(this);chatRows.setOrientation(1);chatScroll.addView(chatRows);root.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
+ chatScroll=new ScrollView(this);chatRows=new LinearLayout(this);chatRows.setOrientation(LinearLayout.VERTICAL);chatScroll.addView(chatRows);root.addView(chatScroll,new LinearLayout.LayoutParams(-1,0,1));
  importTheme=new Button(this);importTheme.setText("Import .attheme");root.addView(importTheme);importTheme.setOnClickListener(v->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("*/*");i.addCategory(Intent.CATEGORY_OPENABLE);try{startActivityForResult(i,42);}catch(android.content.ActivityNotFoundException e){Toast.makeText(this,"No file picker available",Toast.LENGTH_SHORT).show();}});
  resetTheme=new Button(this);resetTheme.setText("Reset imported theme");root.addView(resetTheme);resetTheme.setOnClickListener(v->{android.content.SharedPreferences.Editor e=getPreferences(0).edit();for(String k:Attheme.KEYS)e.remove("theme."+k);e.apply();render();});
  connect=new Button(this);connect.setText("Connect Telegram");root.addView(connect);connect.setOnClickListener(v->{if(session==null)session=new TelegramSession(this,body,chatRows,connect);session.search(search.getText().toString());session.start();if(selected==2)session.showContacts();else if(selected==1)session.showCalls();});
