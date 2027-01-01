@@ -35,11 +35,14 @@ public final class NightOtaVerifier {
             if (!expected.matches("[0-9a-f]{64}")) return false;
             MessageDigest digest = MessageDigest.getInstance("SHA-256");
             byte[] buffer = new byte[65536];
+            boolean hasImageBytes = false;
             int n;
             while ((n = image.read(buffer)) != -1) {
                 if (n == 0) return false;
+                hasImageBytes = true;
                 digest.update(buffer,0,n);
             }
+            if (!hasImageBytes) return false;
             byte[] hash = new byte[32];
             for (int i=0;i<32;i++) hash[i]=(byte)Integer.parseInt(expected.substring(i*2,i*2+2),16);
             return MessageDigest.isEqual(hash,digest.digest());
