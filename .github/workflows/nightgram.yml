@@ -52,7 +52,7 @@ jobs:
           TELEGRAM_API_ID: ${{ secrets.TELEGRAM_API_ID }}
           TELEGRAM_API_HASH: ${{ secrets.TELEGRAM_API_HASH }}
         working-directory: nightgram/android
-        run: gradle :app:assembleDebug --no-daemon --no-build-cache
+        run: gradle :app:testDebugUnitTest :app:lintDebug :app:assembleDebug --no-daemon --no-build-cache
       - name: Stage APK
         shell: pwsh
         run: |
